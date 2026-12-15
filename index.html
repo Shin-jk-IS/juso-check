@@ -1,0 +1,464 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'self'; form-action 'none'">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>발송 주소 검사기</title>
+<style>
+:root{--ink:#1d2733;--sub:#5b6875;--line:#d9dfe5;--bg:#f4f6f8;--main:#1f5fa8;--err:#b3261e;--errbg:#fdecea;--chk:#8a5200;--chkbg:#fff3dc;--ok:#1c6b40;--okbg:#e5f4ea}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.55 "Malgun Gothic","Apple SD Gothic Neo",sans-serif;word-break:keep-all}
+main{max-width:1440px;margin:0 auto;padding:28px 20px 60px}
+h1{font-size:24px;margin:0 0 4px}h2{font-size:16px;margin:0 0 10px}
+p{margin:0 0 10px}.sub{color:var(--sub)}
+section{background:#fff;border:1px solid var(--line);border-radius:8px;padding:18px;margin-top:16px}
+textarea{width:100%;height:150px;padding:10px;border:1px solid #aeb8c2;border-radius:6px;font:13px/1.5 "Malgun Gothic",sans-serif;white-space:pre;resize:vertical}
+button,select{font:inherit;padding:7px 13px;border:1px solid #aeb8c2;border-radius:6px;background:#fff;color:var(--ink);cursor:pointer}
+button:hover{background:#eef2f6}button.main{background:var(--main);border-color:var(--main);color:#fff;font-weight:700}button.main:hover{background:#184d8a}
+:focus-visible{outline:3px solid #8bb8ea;outline-offset:1px}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:10px}
+.map{display:flex;flex-wrap:wrap;gap:14px}.map label{display:grid;gap:3px;font-size:13px;color:var(--sub)}.map select{min-width:170px;max-width:260px}
+.tabs button[aria-pressed=true]{background:var(--ink);color:#fff;border-color:var(--ink)}
+.wrap{overflow:auto;max-height:70vh;margin-top:12px;border:1px solid var(--line);border-radius:6px}
+table{border-collapse:collapse;width:100%;min-width:1150px;font-size:14px}
+th{position:sticky;top:0;background:#e9eef3;text-align:left;white-space:nowrap;z-index:1}
+th,td{padding:8px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+td.n{font-variant-numeric:tabular-nums;white-space:nowrap}td.a{word-break:break-word;min-width:240px}
+tr.done td{color:#8b959f;background:#f7f8f9}
+.b{display:inline-block;padding:1px 9px;border-radius:4px;font-weight:700;font-size:13px;white-space:nowrap}
+.오류{background:var(--errbg);color:var(--err)}.확인{background:var(--chkbg);color:var(--chk)}.정상{background:var(--okbg);color:var(--ok)}
+.msg{min-height:1.5em;font-weight:700;color:var(--main)}
+summary{cursor:pointer;font-weight:700}li{margin:3px 0}[hidden]{display:none!important}
+</style>
+</head>
+<body><main>
+<h1>발송 주소 검사기</h1>
+<p id="ver" class="sub"></p>
+
+<section>
+<h2>우편번호·주소 붙여넣기</h2>
+<textarea id="in" aria-label="주소 목록 붙여넣기" spellcheck="false" placeholder="엑셀에서 우편번호 열과 주소 열을 복사해 붙여넣으세요"></textarea>
+<div class="row" style="margin-top:14px" id="dbrow"><label for="dbf"><b>건물DB 파일</b></label><input type="file" id="dbf" accept=".zip,.txt" multiple><span id="dbs" class="sub"></span></div>
+<div class="row"><button class="main" id="run">검사하기</button><button id="sample">예시로 해보기</button><button id="clear">모두 지우기</button></div>
+<progress id="bar" max="1" value="0" hidden style="width:100%;margin-top:10px"></progress><div id="msg" class="msg" role="status"></div>
+</section>
+
+<section id="mapbox" hidden><details id="mapd"><summary>열 바꾸기</summary>
+<div class="map" style="margin-top:12px">
+<label>우편번호<select id="c_zip"></select></label>
+<label>주소<select id="c_addr"></select></label>
+<label>상세주소<select id="c_det"></select></label>
+<label>첫 줄<select id="c_head"><option value="1">제목 줄</option><option value="0">데이터</option></select></label>
+</div></details></section>
+
+<section id="resbox" hidden>
+<h2>결과</h2>
+<div class="row tabs" id="tabs"></div>
+<div class="row"><label>사유 <select id="why"></select></label>
+<button id="copyBad">오류·확인 건만 복사</button><button id="copyAll">전체 판정 복사</button></div>
+<div class="wrap"><table><thead><tr><th>봤음</th><th>행</th><th>판정</th><th>사유</th><th>유형</th><th>우편번호</th><th>주소</th><th>자료상 주소</th></tr></thead><tbody id="tb"></tbody></table></div>
+<p id="empty" class="sub" hidden style="margin-top:12px">해당하는 주소가 없습니다.</p>
+</section>
+
+
+</main>
+<script>
+"use strict";
+const $=id=>document.getElementById(id);
+const SIDO=[["서울",/^서울/,1,9],["부산",/^부산/,46,49],["대구",/^대구/,41,43],["인천",/^인천/,21,23],["대전",/^대전/,34,35],["울산",/^울산/,44,45],["세종",/^세종/,30,30],["경기",/^경기/,10,20],["강원",/^강원/,24,26],["충북",/^(충북|충청북도)/,27,29],["충남",/^(충남|충청남도)/,31,33],["전북",/^(전북|전라북도)/,54,56],["전남·광주",/^전남\s*광주/,57,62],["전남",/^(전남|전라남도)/,57,60],["광주",/^광주(광역시|\s)/,61,62],["경북",/^(경북|경상북도)/,36,40],["경남",/^(경남|경상남도)/,50,53],["제주",/^제주/,63,63]];
+const ROAD=/([가-힣A-Za-z0-9·.]*(?:대로|로|길))\s*(?:지하\s*)?(\d+(?:-\d+)?)(?!-?\d|번?[가-힣]?길|호|층|학년|차|단지|동(?![가-힣])|반(?![가-힣])|가(?![가-힣]))/;
+const ROADONLY=/(?:^|\s)([가-힣A-Za-z0-9·.]+(?:대로|로|길))(?=\s|$|\(|,)/;
+const JIBUN=/(?:^|\s)[가-힣]+\d*(?:동|리|가)\s*(?:산\s*)?\d+(?:-\d+)?(?:번지)?(?!-?\d|호|층|학년|단지|동(?![가-힣])|반(?![가-힣])|가(?![가-힣]))/;
+const SCHOOL=/(초등학교|중학교|고등학교|대학교|학교|유치원|어린이집|초교)(?!\s*(앞|옆|뒤|맞은편|건너))/;
+const SHORT=/(?:^|[\s(,])([가-힣]{2,}(?:초|중|고))(?=$|[\s),]|\d)/;
+const NOTSCHOOL=/(부재중|공사중|사용중|수업중|근무중|통화중|창고|최고|광고|경고|보고|주고|놓고|두고|말고)$/;
+const APT=/(아파트|APT|에이피티|오피스텔|빌라|연립|맨션|멘션|다세대|주공|자이(?!너)|래미안|푸르지오|힐스테이트|캐슬|더샵|아이파크|편한세상|센트레빌|꿈에그린|포레나|위브|데시앙|베르디움|써밋|스위첸|하늘채|휴먼시아|LH|SK\s*(뷰|VIEW)|비발디|우미린|S클래스|리슈빌|어울림|엘크루|코아루|해모로|스타힐스|유보라|\d+단지)/i;
+const BIGAPT=/(아파트|APT|주공|\d+단지)/i;
+const SHOP=/(상가|학원|빌딩|타워|플라자|프라자|스퀘어|쇼핑|백화점|마트|시장|지식산업센터)/;
+const ORG=/(교육청|교육지원청|연수원|교육원|시청|구청|군청|도청|주민센터|행정복지센터|도서관|진흥원|연구원|공단|공사(?!중))/;
+const squash=s=>String(s??"").replace(/[​﻿]/g,"").replace(/\s+/g," ").trim();
+
+function check(zip,addr,det,useZip){
+  const R=[],add=(lv,t)=>R.push([lv,t]);
+  zip=squash(zip);addr=squash(addr);det=squash(det);
+  if(/^([-.·,_/]+|없음|없슴|x|0)$/i.test(det))det="";
+  const pre=addr.match(/^[(\[]?\s*우?\s*[)\]]?\s*[(\[]?(\d{5})[)\]]?\s+(?=[가-힣])/);
+  if(pre){addr=addr.slice(pre[0].length);if(!zip)zip=pre[1]}
+  if(!addr&&!det){add("오류","주소 없음");return{v:"오류",r:R,t:"-"}}
+  if(det&&addr&&det.length>8&&det.startsWith(addr)){addr=det;det=""}
+  const full=squash(addr+" "+det);
+  let m=full.match(ROAD),tail,base=true;
+  if(!m)m=full.match(JIBUN);
+  if(m)tail=full.slice(m.index+m[0].length);
+  else{
+    base=false;const o=full.match(ROADONLY);
+    tail=o?full.slice(o.index+o[0].length):full;
+    add("오류",o?"건물번호 누락":"도로명·지번 없음");
+  }
+  // 시도 / 시군구
+  const sd=SIDO.find(s=>s[1].test(addr));
+  if(!sd)add("확인","시·도 누락");
+  else if(sd[0]!=="세종"&&!/[가-힣]+(시|군|구)(?=\s|$)/.test(addr.replace(/^\S+/,"")))add("확인","시·군·구 누락");
+  // 우편번호
+  const d=zip.replace(/\D/g,"");
+  if(!zip){if(useZip)add("확인","우편번호 없음")}
+  else if(/^\d{3}-?\d{3}$/.test(zip))add("오류","옛 6자리 우편번호");
+  else if(/^\d{4}$/.test(zip)&&(!sd||sd[0]==="서울"))add("오류","우편번호 앞자리 0 누락");
+  else if(!/^\d{5}$/.test(zip))add("오류","우편번호 자릿수 오류");
+  else if(sd&&!/^광주시/.test(addr)){const p=+d.slice(0,2);if(p<sd[2]||p>sd[3])add("확인","우편번호와 시·도 불일치")}
+  // 상세
+  const ho=/(?:^|[^\d])[A-Za-z가-하]?-?\d+\s*호(?!선|점|관|기)/.test(tail);
+  const dong=/(?<![가-힣\d])(제?\s?\d+|[A-Za-z]|[가나다라마바사아자차카타파하])\s?동(?![가-힣])/.test(tail);
+  const pair=/(?<!\d)(\d{1,4}|[A-Za-z])\s*[-/,_ ]\s*\d{3,4}(?![\d])/.test(tail)||/\d+\s?동\s*[A-Za-z]?-?\d{2,4}(?!\d)/.test(tail);
+  const bare=/(?<![\d-])[A-Za-z]?\d{2,4}(?![\d-]|\s*(동|층|학년|반|단지|차))/.test(tail.replace(/\d+\s?동(?![가-힣])/g," "));
+  const floor=/(\d+|[Bb]\d|지하|옥)\s*층|지하\s*\d+|[Bb]\d+/.test(tail);
+  const hasHo=ho||pair||bare;
+  const sh=tail.match(SHORT);
+  const school=SCHOOL.test(tail)||!!(sh&&!NOTSCHOOL.test(sh[1]));
+  const cls=/\d\s*학년|\d+\s*반(?![가-힣])/.test(tail);
+  const room=/(교무|행정|교장|교감|보건|연구|과학|돌봄|특수|상담|급식|전담|방송|전산|컴퓨터|체육|음악|미술|영어|회의|도서)\S*실|교무|행정실/.test(tail);
+  let t;
+  if(school){
+    t="학교";
+  }else if(cls||/교무실|행정실|교장실|교감실|보건실/.test(tail)){
+    t="학교";add("오류","학교명 누락");
+  }else if(/상가/.test(tail)||(SHOP.test(tail)&&!APT.test(tail))){
+    t="상가·건물";if(!hasHo&&!floor)add("확인","상가·건물: 층·호수 누락");
+  }else if(APT.test(tail)){
+    t="공동주택";
+    if(!hasHo)add("오류",dong?"공동주택: 호수 누락":"공동주택: 동·호수 누락");
+    else if(BIGAPT.test(tail)&&!dong&&!pair)add("확인","아파트: 동 누락");
+  }else if(ORG.test(tail)){
+    t="기관";if(!hasHo&&!floor&&!/[가-힣]+(과|팀|실|부|센터장|담당)(?=$|[\s),])/.test(tail))add("확인","기관: 부서 누락");
+  }else if(/단독|주택|전원|농가/.test(tail))t="주택";
+  else if(dong&&!hasHo&&!floor){t="공동주택";add("오류","공동주택: 호수 누락")}
+  else if(hasHo||floor)t="동·호수 있음";
+  else{
+    t="구분 안 됨";
+    const rest=squash(tail.replace(/\([^)]*\)/g," ").replace(/[(),.]/g," "));
+    if(base&&/[가-힣]+(과|팀|본부|사업부|국)$/.test(rest))t="기관";
+    else if(base)add("확인",rest?"동·호수·층 없음 (건물명만 있음)":"상세주소 없음 (단독주택이면 정상)");
+  }
+  if(/사서함/.test(full))add("확인","사서함 주소");
+  if(/01[016789][-\s.]?\d{3,4}[-\s.]?\d{4}/.test(full))add("확인","주소에 연락처 포함");
+  if(/[*?�]{1,}|[ㄱ-ㅎㅏ-ㅣ]/.test(full))add("확인","깨진 글자·특수문자");
+  return{v:R.some(x=>x[0]==="오류")?"오류":R.length?"확인":"정상",r:R,t,ho:hasHo,fl:floor};
+}
+
+function parse(s){ // 엑셀 복사 형식(탭 구분, 따옴표 셀) 처리
+  const rows=[];let row=[],c="",q=false,start=true;
+  s=s.replace(/\r\n?/g,"\n");
+  for(let i=0;i<s.length;i++){const ch=s[i];
+    if(q){if(ch==='"'){if(s[i+1]==='"'){c+='"';i++}else q=false}else c+=ch;continue}
+    if(ch==='"'&&start){const e=s.slice(i+1).search(/"(?=\t|\n|$)/);if(e>=0){q=true;start=false;continue}}
+    if(ch==="\t"){row.push(c);c="";start=true}
+    else if(ch==="\n"){row.push(c);rows.push(row);row=[];c="";start=true}
+    else{c+=ch;start=false}
+  }
+  row.push(c);rows.push(row);
+  while(rows.length&&rows[rows.length-1].every(x=>!x.trim()))rows.pop();
+  return rows;
+}
+function detect(rows){
+  const n=Math.max(...rows.map(r=>r.length)),h=Array.from({length:n},(_,i)=>squash(rows[0][i]).replace(/\s/g,""));
+  const head=h.some(x=>x.length<20&&/(주소|우편번호|배송지|성명|이름|수령인)/.test(x))&&!h.some(x=>ROAD.test(x));
+  const M={zip:-1,addr:-1,det:-1,name:-1,head};
+  const body=rows.slice(head?1:0,200+(head?1:0));
+  const rate=(i,f)=>{const v=body.map(r=>squash(r[i])).filter(Boolean);return v.length?v.filter(f).length/v.length:0};
+  if(head){
+    M.zip=h.findIndex(x=>/우편|zip/i.test(x));
+    M.det=h.findIndex(x=>/상세|나머지/.test(x)&&!/우편/.test(x));
+    const A=h.map((x,i)=>/주소|배송지/.test(x)&&!/상세|나머지|우편|메일|IP/i.test(x)?i:-1).filter(i=>i>=0);
+    if(A.length)M.addr=A[0];
+    if(M.det<0&&A.length>1&&/2$/.test(h[A[1]]))M.det=A[1];
+    if(M.addr<0&&M.det>=0){M.addr=M.det;M.det=-1}
+    M.name=h.findIndex(x=>/이름|성명|수령|수취|받는|수강생|회원명/.test(x)&&!/주소|전화|연락|휴대|핸드폰|우편|번호/.test(x));
+  }
+  if(M.addr<0){let best=0.3;for(let i=0;i<n;i++){const s=rate(i,v=>ROAD.test(v)||JIBUN.test(v)||SIDO.some(q=>q[1].test(v)&&v.length>6));if(s>best){best=s;M.addr=i}}}
+  if(M.zip<0&&!head)for(let i=0;i<n;i++)if(i!==M.addr&&rate(i,v=>/^\d{4,5}$|^\d{3}-\d{3}$/.test(v))>.7){M.zip=i;break}
+  if(!head&&M.addr>=0&&M.addr+1<n&&M.addr+1!==M.zip){const i=M.addr+1;
+    if(rate(i,v=>/^0\d{1,2}-?\d{3,4}-?\d{4}$/.test(v))<.3&&rate(i,v=>/\d\s*(동|호|층|학년|반)|학교|\d-\d/.test(v))>.3)M.det=i}
+  if(M.name<0&&!head)for(let i=0;i<n;i++)if(i!==M.addr&&i!==M.det&&rate(i,v=>/^[가-힣]{2,4}$/.test(v))>.7){M.name=i;break}
+  return{M,n,h};
+}
+
+// ───────── 건물DB 대조 ─────────
+const FILES={"서울":"seoul","부산":"busan","대구":"daegu","인천":"incheon","J":"jeonnamgwangju","대전":"daejeon","울산":"ulsan","세종":"sejong","경기":"gyunggi","강원":"gangwon","충북":"chungbuk","충남":"chungnam","전북":"jeonbuk","경북":"gyeongbuk","경남":"gyeongnam","제주":"jeju"};
+const OLDGU={"인천":{"중구":["제물포구","영종구"],"동구":["제물포구"],"서구":["서해구","검단구"]}};
+const grp=s=>{const x=SIDO.find(q=>q[1].test(s+" "));return x?(/전남|광주/.test(x[0])?"J":x[0]):""};
+const nrm=s=>s.replace(/[\s.·,()]/g,"");
+const KR=new TextDecoder("euc-kr");
+let SRC=null,ROADS=null,SRCNAME="";
+
+async function openSources(files){
+  const S={};
+  for(const f of files){
+    if(/\.txt$/i.test(f.name)){S[f.name.toLowerCase()]={size:f.size,stream:()=>f.stream()};continue}
+    const tail=new DataView(await f.slice(Math.max(0,f.size-66000)).arrayBuffer());
+    let e=tail.byteLength-22;while(e>=0&&tail.getUint32(e,true)!==0x06054b50)e--;
+    if(e<0)throw Error("압축 파일을 읽지 못했습니다. 내려받은 zip 파일이 맞는지 확인해 주십시오.");
+    const n=tail.getUint16(e+10,true),cs=tail.getUint32(e+12,true),co=tail.getUint32(e+16,true);
+    const d=new DataView(await f.slice(co,co+cs).arrayBuffer());let p=0;
+    for(let i=0;i<n;i++){
+      const meth=d.getUint16(p+10,true),c=d.getUint32(p+20,true),u=d.getUint32(p+24,true),nl=d.getUint16(p+28,true),xl=d.getUint16(p+30,true),kl=d.getUint16(p+32,true),off=d.getUint32(p+42,true);
+      const name=new TextDecoder("latin1").decode(new Uint8Array(d.buffer,d.byteOffset+p+46,nl)).split("/").pop().toLowerCase();
+      S[name]={size:u,stream:async()=>{const h=new DataView(await f.slice(off,off+30).arrayBuffer()),s=off+30+h.getUint16(26,true)+h.getUint16(28,true);
+        const b=f.slice(s,s+c).stream();return meth===0?b:b.pipeThrough(new DecompressionStream("deflate-raw"))}};
+      p+=46+nl+xl+kl;
+    }
+  }
+  if(!S["road_code_total.txt"]||!Object.keys(S).some(k=>/^build_(?!mod)/.test(k)))throw Error("건물DB 전체분 파일이 아닙니다. 이름이 '건물DB_전체분'인 파일을 골라 주십시오.");
+  return S;
+}
+// 웹사이트에 함께 올린 건물DB(data 폴더)를 자동으로 사용
+const BASE=location.pathname.replace(/[^/]*\.html?$/,"").replace(/\/?$/,"/")+"data/";
+async function openSite(){
+  if(!/^https?:$/.test(location.protocol))return;
+  try{
+    const q=await fetch(BASE+"info.json",{cache:"no-cache"});if(!q.ok)return;const I=await q.json(),S={};
+    for(const[n,u]of Object.entries(I.files)){let B=null;
+      S[n+".txt"]={size:u,stream:async()=>{
+        if(!B){const a=await fetch(`${BASE}${n}.bin?v=${I.month}`);if(!a.ok)throw Error("건물DB를 불러오지 못했습니다. 잠시 후 다시 해 주십시오.");B=await a.blob()}
+        return B.stream().pipeThrough(new DecompressionStream("gzip"))}}}
+    if(SRC)return;SRC=S;$("dbrow").hidden=true;$("ver").textContent=`건물DB ${I.month.slice(0,4)}년 ${+I.month.slice(4)}월 기준`;
+  }catch(e){}
+}
+let lastYield=0;
+async function scan(src,onLine,tick){
+  const rd=(await src.stream()).getReader();let rest=null;
+  for(;;){
+    const{done:fin,value}=await rd.read();if(fin)break;
+    let b=value;if(rest&&rest.length){b=new Uint8Array(rest.length+value.length);b.set(rest);b.set(value,rest.length)}
+    let p=0,e;while((e=b.indexOf(10,p))>=0){if(e>p)onLine(b,p,e);p=e+1}
+    rest=b.slice(p);tick(value.length);
+    if(performance.now()-lastYield>120){await new Promise(r=>setTimeout(r));lastYield=performance.now()}
+  }
+  if(rest&&rest.length)onLine(rest,0,rest.length);
+}
+const dec=(b,p,e)=>KR.decode(b.subarray(p,b[e-1]===13?e-1:e)).split("|");
+async function loadRoads(tick){
+  const R={byName:new Map(),byG:{},code:new Map()};
+  await scan(SRC["road_code_total.txt"],(b,p,e)=>{const f=dec(b,p,e);if(f.length<13||f[12]!=="0")return;
+    const c=+(f[0]+f[1]);if(R.code.has(c))return;
+    const o={c,name:f[2],k:nrm(f[2]),sido:f[5],sgg:f[6],g:grp(f[5])};R.code.set(c,o);
+    (R.byName.get(o.k)||R.byName.set(o.k,[]).get(o.k)).push(o);(R.byG[o.g]=R.byG[o.g]||[]).push(o)},tick);
+  return R;
+}
+function dist(a,b,max){
+  if(Math.abs(a.length-b.length)>max)return 9;let P=Array.from({length:b.length+1},(_,i)=>i);
+  for(let i=1;i<=a.length;i++){const Q=[i];let lo=i;for(let j=1;j<=b.length;j++){Q[j]=Math.min(P[j]+1,Q[j-1]+1,P[j-1]+(a[i-1]===b[j-1]?0:1));if(Q[j]<lo)lo=Q[j]}if(lo>max)return 9;P=Q}
+  return P[b.length];
+}
+// 주소 앞부분의 시군구와 자료의 시군구 비교: 2 일치, 1 일부만 적힘, 0 다름
+function sggScore(sgg,head,g){
+  if(!sgg)return 2;
+  const T=head.split(" ").filter(Boolean),same=(t,p)=>t===p||(p.length>2&&t===p.slice(0,-1)),P=sgg.split(" ");
+  const jo=T.join("");if(P.every(p=>T.some(t=>same(t,p)))||jo.includes(P.join("")))return 2;
+  for(const t of T)if((OLDGU[g]||{})[t]?.includes(sgg))return 2;
+  if(P.length>1&&T.some(t=>same(t,P[0]))&&!T.some(t=>/[가-힣]구$/.test(t)&&t!==P[1]))return 1;
+  return 0;
+}
+function locate(x){
+  let a=squash(x.addr).replace(/^[(\[]?\s*우?\s*[)\]]?\s*[(\[]?\d{5}[)\]]?\s+(?=[가-힣])/,"");
+  const full=squash(a+" "+x.det),sd=SIDO.find(s=>s[1].test(full)),L={full,g:sd?grp(full):""};
+  const strip=h=>squash(sd?h.replace(/^(서울|부산|대구|인천|대전|울산|세종|경기|강원|충청?[북남]도?|충청[남북]도|전라[남북]도|경상[남북]도|전북|전남(광주)?|광주|경북|경남|제주)(통합특별시|특별자치시|특별자치도|특별시|광역시|도|시)?(?=\s)/,""):h);
+  let m=full.match(ROAD);
+  if(m){
+    let name=m[1],head=full.slice(0,m.index);
+    if(/^\d+번?[가-힣]?길$/.test(name)||/^번?길$/.test(name)){const q=head.trim().match(/(\S+)$/);if(q){name=q[1]+name;head=head.trim().slice(0,-q[1].length)}}
+    const n=m[2].split("-");
+    return Object.assign(L,{kind:"road",name:nrm(name),raw:name,m:+n[0],s:+(n[1]||0),head:strip(head),tail:full.slice(m.index+m[0].length)});
+  }
+  m=full.match(/(?:^|\s)([가-힣]+\d*(?:동|리|가))\s*(산\s*)?(\d+)(?:-(\d+))?/);
+  if(m&&JIBUN.test(full))return Object.assign(L,{kind:"jibun",emd:m[1],san:m[2]?"1":"0",bon:+m[3],bu:+(m[4]||0),head:strip(full.slice(0,m.index)),tail:full.slice(m.index+m[0].length)});
+  return L;
+}
+const emdKey=s=>/\d+가$/.test(s)?s:s.replace(/제?\d+(?=동$)/,"");
+async function crossCheck(list,tick){
+  const A=list.map(x=>({x,L:locate(x)})),codes=new Set(),jb=new Map(),need=new Set();
+  for(const q of A){const L=q.L;
+    if(L.kind==="road"){
+      let C=(ROADS.byName.get(L.name)||[]).filter(r=>!L.g||r.g===L.g);
+      if(!C.length){const pool=L.g?ROADS.byG[L.g]||[]:[];C=pool.filter(r=>r.k.length>2&&L.name.endsWith(r.k)&&sggScore(r.sgg,L.head+" "+L.name.slice(0,-r.k.length),L.g)>0);
+        if(C.length){const l=Math.max(...C.map(r=>r.k.length));C=C.filter(r=>r.k.length===l);L.head+=" "+L.name.slice(0,-l)}}
+      if(C.length){const s=C.map(r=>sggScore(r.sgg,L.head,L.g)),b=Math.max(...s);q.score=b;q.C=C.filter((_,i)=>s[i]===b)}
+      else{q.C=[];const dg=s=>s.replace(/\D/g,""),mx=L.name.length>4?2:1;let pool=L.g?ROADS.byG[L.g]||[]:[];
+        const near=pool.filter(r=>sggScore(r.sgg,L.head,L.g)>0);if(near.length)pool=near;
+        q.S=pool.map(r=>[dist(L.name,r.k,mx),r]).filter(z=>z[0]<=mx&&(dg(z[1].k)===dg(L.name)||z[0]===1&&dg(z[1].k).length!==dg(L.name).length)).sort((u,v)=>u[0]-v[0]).slice(0,8).map(z=>z[1])}
+      for(const r of[...q.C,...(q.S||[])]){codes.add(r.c);need.add(r.g)}
+    }else if(L.kind==="jibun"){const k=L.bon*10000+L.bu;(jb.get(k)||jb.set(k,new Set()).get(k)).add(emdKey(L.emd));if(L.g)need.add(L.g);else Object.keys(FILES).forEach(g=>need.add(g))}
+  }
+  const J=[],B=new Map(),pick=p=>[...need].map(g=>SRC[p+FILES[g]+".txt"]).filter(Boolean);
+  const num=(b,p)=>{let v=0;while(b[p]>47&&b[p]<58)v=v*10+b[p++]-48;return v};
+  const hit=(b,p,e)=>{let j=p,n=0;while(n<6)if(b[j++]===124)n++;const u=num(b,j);while(b[j++]!==124);const k=jb.get(u*10000+num(b,j));if(!k)return null;
+    const f=dec(b,p,e);return k.has(f[3])||k.has(f[4])||(f.length>20&&k.has(emdKey(f[18])))?f:null};
+  if(jb.size)for(const s of pick("jibun_"))await scan(s,(b,p,e)=>{const f=hit(b,p,e);if(f){J.push({f,c:+f[8],m:+f[10],s:+f[11]});codes.add(+f[8])}},tick);
+  const seen=f=>{const c=+f[8];(B.get(c)||B.set(c,[]).get(c)).push({c,m:+f[11],s:+f[12],sido:f[1],sgg:f[2],emd:f[3],ri:f[4],road:f[9],ug:f[10],n1:f[13],dong:f[14],n2:f[25],zip:f[27]||f[19],apt:f[26]==="1",sub:f[28]==="1",f})};
+  for(const s of pick("build_"))await scan(s,(b,p,e)=>{
+    let j=p,n=0;while(n<8)if(b[j++]===124)n++;
+    if(codes.has(num(b,j)))seen(dec(b,p,e));
+    else if(jb.size){const f=hit(b,p,e);if(f)seen(f)}
+  },tick);
+  const all=jb.size?[...B.values()].flat():[];
+  for(const q of A)judge(q,B,J,all);
+}
+const HAN={"에이":"A","비":"B","씨":"C","시":"C","디":"D","이":"E","에프":"F","지":"G","에이치":"H"};
+function dongId(s){const m=squash(s).replace(/\s/g,"").match(/^(?:주건축물|주)?제?(\d{1,4}|[A-Za-z]|[가나다라마바사아자차카타파하]|에이치|에이|에프|비|씨|디|이|지)(?:동|$)/);if(!m)return"";const t=m[1];return HAN[t]&&t!=="시"&&t!=="이"||/^에/.test(t)?HAN[t]:t==="이"?"E":/^\d/.test(t)?String(+t):t.toUpperCase()}
+function typedDong(t){let m=t.match(/(?<![가-힣\d])제?\s?(\d{1,4}|[A-Za-z]|[가나다라마바사아자차카타파하]|에이|비|씨|디)\s?동(?![가-힣])/);if(m)return dongId(m[1]+"동");m=t.match(/(?<![\d-])(\d{3,4})\s*[-/_ ]\s*\d{3,4}(?!\d)/);return m?String(+m[1]):""}
+const SCH=/[가-힣]+?(?:초등학교|중학교|고등학교|특수학교|학교)/g;
+const core=s=>s.replace(/\s/g,"").replace(/^(서울|부산|대구|인천|광주|대전|울산|세종|경기|강원|충북|충남|전북|전남|경북|경남|제주)(?=[가-힣]{2,}(초|중|고))/,"").replace(/여자(중|고)/,"여$1").replace(/(초|중|고)등?학교/g,"$1").replace(/(공업|상업|정보|과학|산업|예술|외국어)고/,"$1고");
+function judge(q,B,J,all){
+  const{x,L}=q,drop=re=>{x.r=x.r.filter(y=>!re.test(y[1]))},add=(lv,t,e)=>x.r.push([lv,t,e||""]);
+  const fin=()=>{x.v=x.r.some(y=>y[0]==="오류")?"오류":x.r.length?"확인":"정상"};
+  const line=(b,nm)=>squash([b.sido,b.sgg,/(읍|면)$/.test(b.emd)?b.emd:"",b.road,(b.ug==="1"?"지하 ":"")+b.m+(b.s?"-"+b.s:""),nm?`(${nm})`:""].join(" "));
+  const rowsOf=(C,m,s)=>C.flatMap(r=>B.get(r.c)||[]).filter(b=>b.m===m&&b.s===s);
+  const name=R=>{for(const b of R)if(b.n2)return b.n2;for(const b of R)if(b.n1)return b.n1;return""};
+  x.db=true;let R=[];
+  if(L.kind==="road"){
+    if(!q.C.length){
+      const S=(q.S||[]).map(r=>rowsOf([r],L.m,L.s)).filter(z=>z.length);
+      if(S.length){x.std="혹시: "+S.slice(0,2).map(z=>line(z[0],name(z))).join(" / ")}
+      add("오류","자료에 없는 도로명",L.raw+(S.length?` → ${[...new Set(S.map(z=>z[0].road))].slice(0,3).join(", ")}?`:""));return fin();
+    }
+    R=rowsOf(q.C,L.m,L.s);
+    if(!R.length){
+      const M=q.C.flatMap(r=>B.get(r.c)||[]),u=[...new Set(M.filter(b=>b.m===L.m).map(b=>b.m+(b.s?"-"+b.s:"")))];
+      const near=u.length?u:[...new Set(M.map(b=>b.m))].sort((a,b)=>Math.abs(a-L.m)-Math.abs(b-L.m)).slice(0,3).sort((a,b)=>a-b);
+      if(q.score>0||q.C.length===1)add("오류","자료에 없는 건물번호",`${L.raw} ${L.m}${L.s?"-"+L.s:""}${near.length?` (가까운 번호: ${near.slice(0,4).join(", ")})`:""}`);
+      else add("오류","시·군·구와 도로명이 맞지 않음",L.raw);
+      return fin();
+    }
+    const G=[...new Set(R.map(b=>squash(b.sido+" "+b.sgg)))];
+    if(q.score===2)drop(/^시·군·구 누락/);
+    if(!L.g||q.score===0){
+      const had=x.r.some(y=>/시·도 누락|시·군·구 누락/.test(y[1]));drop(/시·도 누락|시·군·구 누락/);
+      if(had||!L.head.trim())add("확인","시·도 또는 시·군·구 누락",`자료상 ${G.slice(0,3).join(", ")}${G.length>3?" 등":""}`);
+      else if(q.score===0)add("확인","시·군·구 불일치",`자료상 ${G.slice(0,3).join(", ")}${G.length>3?" 등":""}`);
+    }
+    if(G.length>1){ // 같은 도로명이 여러 지역에 있으면 우편번호로 좁힘
+      const z=R.filter(b=>b.zip===x.zip);if(z.length)R=z;else return fin();
+    }
+  }else if(L.kind==="jibun"){
+    const k=emdKey(L.emd),ok=(f,h)=>f[5]===L.san&&+f[6]===L.bon&&+f[7]===L.bu&&(f[3]===k||f[4]===k||(h&&emdKey(f[18])===k))&&(!L.g||grp(f[1])===L.g)&&(!L.head.replace(/\S+(읍|면)$/,"").trim()||sggScore(f[2],L.head,L.g)>0);
+    R=all.filter(b=>ok(b.f,true));
+    if(!R.length){const j=J.find(j=>ok(j.f,false));if(j)R=(B.get(j.c)||[]).filter(b=>b.m===j.m&&b.s===j.s)}
+    if(!R.length){add("확인","자료에 없는 지번",`${L.emd} ${L.bon}${L.bu?"-"+L.bu:""}`);return fin()}
+    const b=R[0],same=R.filter(y=>y.c===b.c&&y.m===b.m&&y.s===b.s);if(same.length===R.length)R=(B.get(b.c)||[]).filter(y=>y.m===b.m&&y.s===b.s);
+  }else return fin();
+
+  x.ok=true;const nm=name(R);x.std=line(R[0],nm)+" "+R[0].zip;
+  // 우편번호
+  const Z=[...new Set(R.map(b=>b.zip).filter(Boolean))],zm=`자료상 ${Z.slice(0,3).join(", ")}`;
+  if(Z.length){
+    if(Z.includes(x.zip)||Z.includes(x.zip.padStart(5,"0"))&&/^\d{4}$/.test(x.zip)){drop(/우편번호와 시·도 불일치/)}
+    else if(/^\d{5}$/.test(x.zip)){drop(/우편번호와 시·도 불일치/);add("확인","우편번호 불일치",zm)}
+    x.r.forEach(y=>{if(/우편번호 (없음|앞자리|자릿수)|6자리/.test(y[1]))y[2]=zm});
+  }
+  // 학교
+  const sch=[...new Set(R.flatMap(b=>[b.n1,b.n2,b.dong]).join(" ").match(SCH)||[])].filter(s=>!/^(대|초등|중|고등|특수)?학교$/.test(s)),apt=R.some(b=>b.apt);
+  if(sch.length&&!apt){
+    const lab=`자료상 ${sch.slice(0,2).join(", ")}`,T=(L.tail.match(SCH)||[]).slice();const sh=L.tail.match(SHORT);if(!T.length&&sh&&!NOTSCHOOL.test(sh[1]))T.push(sh[1]);
+    if(x.r.some(y=>y[1]==="학교명 누락")){drop(/^학교명 누락$/);add("확인","학교명 누락",lab)}
+    else if(x.t!=="학교"){const bare=x.r.some(y=>/상세주소 없음|건물명만|층·호수/.test(y[1]));drop(/상세주소 없음|건물명만|층·호수/);if(!T.length&&bare)add("확인","학교명 누락",lab);x.t="학교"}
+    else if(T.length&&!T.some(t=>sch.some(s=>{const a=core(t),b=core(s);return a.endsWith(b)||b.endsWith(a)||a.includes(b)||b.includes(a)})))add("확인","학교명 불일치",`${T[0]} / ${lab}`);
+    return fin();
+  }
+  if(x.t==="학교"||x.t==="기관"){const y=x.r.find(y=>y[1]==="학교명 누락");
+    if(y&&nm){if(/\d\s*학년|\d+\s*반(?![가-힣])/.test(L.tail))y[2]=`자료상 ${nm}`;else{drop(/^학교명 누락$/);x.t="기관"}}return fin()}
+  // 공동주택
+  const none=/상세주소 없음|건물명만/,tail=L.tail,hasHo=x.ho;
+  if(x.t!=="상가·건물"&&apt){
+    x.t="공동주택";
+    const D=[...new Set(R.filter(b=>b.apt).map(b=>dongId(b.dong)).filter(Boolean))].sort((a,b)=>a.localeCompare(b,"ko",{numeric:true})),td=typedDong(tail);
+    const dl=D.length>6?`${D[0]}~${D[D.length-1]}동 중 ${D.length}개 동`:D.map(d=>d+"동").join(", ");
+    if(!hasHo&&!x.r.some(y=>/^공동주택/.test(y[1]))){drop(none);add(x.fl?"확인":"오류",x.fl?"공동주택: 층만 있고 호수 없음":"공동주택: 동·호수 누락",nm)}
+    if(D.length>1&&!td&&hasHo){drop(/아파트: 동 누락/);add("확인","공동주택: 동 누락",`자료상 ${dl}`)}
+    else if(D.length<=1)drop(/아파트: 동 누락/);
+    if(td&&D.length&&!D.includes(td)){
+      const num=/^\d/.test(td)&&D.filter(d=>/^\d/.test(d)).length>1;
+      if(D.length>1||/^\d/.test(td)===/^\d/.test(D[0]))add(num?"오류":"확인",num?"자료에 없는 동":"동 표기 확인",`${td}동 / 자료상 ${dl}`);
+    }
+  }else if(x.r.some(y=>none.test(y[1]))){
+    drop(none);
+    if(R.some(b=>b.sub))add("확인","층·호수 누락 가능 (여러 호실 건물)",nm);else add("확인","상세주소 없음 (단독 건물, 주택이면 정상)",nm);
+  }
+  fin();
+}
+
+let rows=[],res=[],tab="대상",done=new Set();
+const why=x=>x.r.map(y=>y[1]+(y[2]?": "+y[2]:"")).join(" / ");
+const say=t=>{$("msg").textContent=t};
+function load(){
+  const s=$("in").value;done.clear();
+  if(!s.trim()){say("붙여넣은 내용이 없습니다. 엑셀에서 주소 목록을 복사해 붙여넣어 주십시오.");$("mapbox").hidden=$("resbox").hidden=true;return}
+  rows=parse(s);const{M,n,h}=detect(rows);
+  for(const[k,id]of[["zip","c_zip"],["addr","c_addr"],["det","c_det"]]){
+    const el=$(id);el.replaceChildren(new Option("없음","-1"));
+    for(let i=0;i<n;i++)el.add(new Option(`${i+1}열: ${M.head&&h[i]?h[i]:squash((rows[0]||[])[i]).slice(0,14)||"(빈칸)"}`,i));
+    el.value=M[k];
+  }
+  $("c_head").value=M.head?"1":"0";$("mapbox").hidden=false;tab="대상";run();
+}
+let job=0;
+async function run(){
+  const my=++job;
+  const g=id=>+$(id).value,z=g("c_zip"),a=g("c_addr"),d=g("c_det"),h=g("c_head");
+  if(a<0){say("주소 열을 찾지 못했습니다. 열 바꾸기에서 주소 열을 골라 주십시오.");$("mapd").open=true;$("resbox").hidden=true;return}
+  res=rows.slice(h).map((r,i)=>{const c=k=>k<0?"":squash(r[k]);
+    if(r.every(x=>!x.trim()))return{blank:true};
+    return{no:i+1+h,zip:c(z),addr:c(a),det:d===a?"":c(d),...check(c(z),c(a),d===a?"":c(d),z>=0)}});
+  const L=res.filter(x=>!x.blank);let note=SRC?"":" (건물DB 파일 없이 형식만 검사함)";
+  if(SRC){
+    $("resbox").hidden=true;$("bar").hidden=false;const T0=performance.now();
+    const keep=/^(road_code_total|build_(?!mod)|jibun_(?!mod))/,tot=Object.entries(SRC).filter(e=>keep.test(e[0])).reduce((a,e)=>a+e[1].size,0);let got=0;
+    const tick=n=>{if(my!==job)throw"stop";got+=n;$("bar").value=got/tot};
+    say("건물DB와 대조하는 중입니다. 1분 안팎 걸릴 수 있습니다.");
+    try{if(!ROADS)ROADS=await loadRoads(tick);await crossCheck(L,tick);note=` (건물DB 대조 ${L.filter(x=>x.ok).length.toLocaleString()}건 주소 확인됨, ${Math.round((performance.now()-T0)/1000)}초)`}
+    catch(e){if(e==="stop")return;note=" (건물DB 대조는 실패해 형식 검사 결과만 표시합니다: "+(e.message||e)+")"}
+    $("bar").hidden=true;if(my!==job)return;
+  }
+  const k=v=>L.filter(x=>x.v===v).length;
+  say(`${L.length.toLocaleString()}건 검사 완료: 오류 ${k("오류")}건, 확인 ${k("확인")}건, 정상 ${k("정상")}건${note}`);
+  const W={};L.forEach(x=>x.r.forEach(y=>W[y[1]]=(W[y[1]]||0)+1));
+  $("why").replaceChildren(new Option("전체",""),...Object.entries(W).sort((p,q)=>q[1]-p[1]).map(([t,c])=>new Option(`${t} (${c})`,t)));
+  $("resbox").hidden=false;draw();
+}
+function draw(){
+  const L=res.filter(x=>!x.blank),T={"대상":x=>x.v!=="정상","오류":x=>x.v==="오류","확인":x=>x.v==="확인","정상":x=>x.v==="정상","전체":()=>true};
+  $("tabs").replaceChildren(...Object.keys(T).map(t=>{const b=document.createElement("button");b.textContent=`${t==="대상"?"오류+확인":t} ${L.filter(T[t]).length}`;b.setAttribute("aria-pressed",t===tab);b.onclick=()=>{tab=t;if(t==="정상")$("why").value="";draw()};return b}));
+  const w=$("why").value,S=L.filter(T[tab]).filter(x=>!w||x.r.some(y=>y[1]===w));
+  $("tb").replaceChildren(...S.map(x=>{const tr=document.createElement("tr");if(done.has(x.no))tr.className="done";
+    const td=(v,c)=>{const e=document.createElement("td");if(c)e.className=c;e.append(v);tr.append(e)};
+    const cb=document.createElement("input");cb.type="checkbox";cb.checked=done.has(x.no);cb.setAttribute("aria-label",x.no+"행 봤음");cb.onchange=()=>{cb.checked?done.add(x.no):done.delete(x.no);tr.className=cb.checked?"done":""};
+    const b=document.createElement("span");b.className="b "+x.v;b.textContent=x.v;
+    td(cb);td(String(x.no),"n");td(b);td(why(x));td(x.t);td(x.zip,"n");td(squash(x.addr+" "+x.det),"a");td(x.std||"","a");return tr}));
+  $("empty").hidden=S.length>0;
+}
+async function copy(t,m){
+  let ok=false;try{await navigator.clipboard.writeText(t);ok=true}catch(e){const a=document.createElement("textarea");a.value=t;document.body.append(a);a.select();ok=document.execCommand("copy");a.remove()}
+  say(ok?m:"복사하지 못했습니다. 표를 직접 선택해 복사해 주십시오.");
+}
+const ready=openSite();
+$("run").onclick=async()=>{await ready;load()};
+for(const i of["c_zip","c_addr","c_det","c_head"])$(i).onchange=()=>{done.clear();run()};
+$("why").onchange=()=>{if(tab==="정상")tab="대상";draw()};
+$("dbf").onchange=async()=>{const F=[...$("dbf").files];SRC=ROADS=null;job++;$("bar").hidden=true;if(!F.length){$("dbs").textContent="";return}
+  try{SRC=await openSources(F);const m=F[0].name.match(/(20\d\d)(\d\d)/);$("dbs").textContent=(m?`${m[1]}년 ${+m[2]}월 자료 `:"")+"준비됨"; if(res.length)run()}catch(e){$("dbs").textContent="";$("dbf").value="";say(e.message)}};
+$("clear").onclick=()=>{job++;$("bar").hidden=true;$("in").value="";rows=[];res=[];done.clear();$("tb").replaceChildren();$("mapbox").hidden=$("resbox").hidden=true;say("모두 지웠습니다.")};
+$("copyBad").onclick=()=>{const S=res.filter(x=>!x.blank&&x.v!=="정상");copy(["행\t판정\t사유\t우편번호\t주소\t상세주소\t자료상 주소",...S.map(x=>[x.no,x.v,why(x),x.zip,x.addr,x.det,x.std||""].join("\t"))].join("\n"),`${S.length}건을 복사했습니다. 엑셀에 붙여넣어 주십시오.`)};
+$("copyAll").onclick=()=>{const h=$("c_head").value==="1";copy([...(h?["주소판정\t주소사유\t자료상 주소"]:[]),...res.map(x=>x.blank?"\t\t":x.v+"\t"+why(x)+"\t"+(x.std||""))].join("\n"),`전체 판정을 복사했습니다. 엑셀에서 ${h?"제목 줄":"첫 데이터 줄"}의 빈 칸을 선택하고 붙여넣어 주십시오.`)};
+$("sample").onclick=()=>{$("in").value=`우편번호	주소
+30146	세종특별자치시 시청대로 468 반곡초등학교
+05501	서울특별시 송파구 올림픽로 99 잠실엘스 101동 1203호
+04524	서울특별시 중구 세종대로 110 총무과
+05501	서울특별시 송파구 올림픽로 99 잠실엘스아파트
+05501	서울특별시 송파구 올림픽로 99 잠실엘스 999동 1203호
+30146	세종특별자치시 시청데로 468 반곡초등학교
+30146	세종특별자치시 시청대로 46800 반곡초등학교
+04525	서울특별시 중구 세종대로 110 총무과
+4524	서울특별시 중구 세종대로 110 총무과
+30146	세종특별자치시 시청대로 468 솔빛초등학교
+30146	세종특별자치시 시청대로 468`;$("run").click()};
+</script>
+</body></html>
