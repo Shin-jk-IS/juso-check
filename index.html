@@ -95,6 +95,7 @@ td{padding-top:15px;padding-bottom:15px}td.a{font-size:16px}.ref{font-size:15px;
 tbody tr:hover td{background:#f8fafc}tbody tr:last-child td{border-bottom:0}
 .hd{display:flex;justify-content:space-between;align-items:center;gap:8px}#pick{color:var(--sign);padding:6px 10px;margin:-6px -10px -6px 0;white-space:nowrap}
 .in.drag{outline:3px dashed var(--sign);outline-offset:-3px}
+.cp{padding:1px 9px;margin-left:8px;font-size:13px;color:var(--sub);background:var(--tint);border-radius:6px;white-space:nowrap}
 </style>
 </head>
 <body><main id="app">
@@ -102,7 +103,7 @@ tbody tr:hover td{background:#f8fafc}tbody tr:last-child td{border-bottom:0}
 
 <div class="in">
 <div class="hd"><h2><label for="in">우편번호와 주소</label></h2><button id="pick">엑셀 파일 열기</button><input type="file" id="xf" accept=".xlsx,.xlsm,.csv,.txt,.xls" hidden></div>
-<textarea id="in" spellcheck="false" placeholder="엑셀에서 우편번호 열과 주소 열을 복사해 붙여넣거나, 엑셀 파일을 여기에 끌어다 놓으세요"></textarea>
+<textarea id="in" spellcheck="false" placeholder="엑셀에서 우편번호 열과 주소 열을 복사해 붙여넣거나, 엑셀 파일을 여기에 끌어다 놓으세요&#10;학교명이나 건물명만 넣어도 주소와 우편번호를 찾습니다"></textarea>
 <div id="dbrow"><label for="dbf"><b>건물DB 파일</b></label><input type="file" id="dbf" accept=".zip,.txt" multiple><span id="dbs" class="sub"></span></div>
 <div class="acts"><button class="main" id="run">검사하기</button><button id="sample">예시로 해보기</button><button id="clear">모두 지우기</button></div>
 <progress id="bar" max="1" value="0" aria-label="검사 진행" hidden></progress><div id="msg" class="msg" role="status"></div>
@@ -239,6 +240,7 @@ function detect(rows){
   if(!head&&M.addr>=0&&M.addr+1<n&&M.addr+1!==M.zip){const i=M.addr+1;
     if(rate(i,v=>/^0\d{1,2}-?\d{3,4}-?\d{4}$/.test(v))<.3&&rate(i,v=>/\d\s*(동|호|층|학년|반)|학교|\d-\d/.test(v))>.3)M.det=i}
   if(M.name<0&&!head)for(let i=0;i<n;i++)if(i!==M.addr&&i!==M.det&&rate(i,v=>/^[가-힣]{2,4}$/.test(v))>.7){M.name=i;break}
+  if(M.addr<0&&!head&&n<=2){const i=[...Array(n).keys()].find(i=>i!==M.zip&&rate(i,v=>/[가-힣]{2}/.test(v))>.5);if(i!==undefined)M.addr=i}
   return{M,n,h};
 }
 
@@ -365,6 +367,54 @@ async function crossCheck(list,tick){
   const all=jb.size?[...B.values()].flat():[];
   for(const q of A)judge(q,B,J,all);
 }
+// ───────── 이름(학교명·건물명)으로 주소 찾기 ─────────
+let NAMES=null;
+const nk=t=>t.replace(/[\s·.,()\-]/g,"").toLowerCase();
+const full=t=>t.replace(/([가-힣]{2,})초$/,"$1초등학교").replace(/([가-힣]{2,})중$/,"$1중학교").replace(/([가-힣]{2,})고$/,"$1고등학교").replace(/여중학교$/,"여자중학교").replace(/여고등학교$/,"여자고등학교");
+async function loadNames(){
+  const N={list:[],map:new Map(),area:new Set()};
+  for(const r of ROADS.code.values())for(const p of r.sgg.split(" "))if(p){N.area.add(p);if(p.length>2)N.area.add(p.slice(0,-1))}
+  await scan(SRC["names.txt"],(b,p,e)=>{const f=dec(b,p,e),r=ROADS.code.get(+f[1]);if(!r)return;
+    const o={k:nk(f[0]),name:f[0],r,no:f[2],zip:f[3],emd:f[4]||"",ug:f[5]==="1"};N.list.push(o);(N.map.get(o.k)||N.map.set(o.k,[]).get(o.k)).push(o)},()=>{});
+  return N;
+}
+const SIDOWORD=/^(서울|부산|대구|인천|광주|대전|울산|세종|경기|강원|충청?[북남]|충청[남북]|전라?[북남]|전라[남북]|경상?[북남]|경상[남북]|전남광주|제주)(통합특별시|특별자치시|특별자치도|특별시|광역시|도|시)?$/;
+const isArea=t=>SIDOWORD.test(t)||NAMES.area.has(t)||/^[가-힣]{1,4}\d?(읍|면|동|리)$/.test(t);
+function inArea(o,T){
+  const P=[...o.r.sgg.split(" "),o.emd];
+  return T.every(t=>{const g=SIDOWORD.test(t)&&grp(t);
+    return g&&g===o.r.g||P.some(p=>p&&(p===t||p.length>2&&p.slice(0,-1)===t||emdKey(p)===emdKey(t)))})
+}
+function findByName(text){
+  const T=squash(text.replace(/[(),]/g," ")).split(" ").filter(t=>t&&!/^\d+(-\d+)*(학년|반|동|호|층|호실)?$|^(교무실|행정실|교장실|보건실|연구실|특수학급|선생님)$/.test(t)).slice(0,9),n=T.length,part=[];
+  for(let len=n;len>0;len--)for(let i=0;i+len<=n;i++){ // 긴 이름부터, 앞쪽 낱말은 지역으로 봄
+    const q=nk(T.slice(i,i+len).join("")),A=T.slice(0,i);if(q.length<2||T.slice(i,i+len).every(isArea))continue;
+    for(const k of new Set([q,nk(full(q))])){const H=(NAMES.map.get(k)||[]).filter(o=>inArea(o,A));if(H.length)return H}
+    part.push([q,A]);
+  }
+  for(const[q,A]of part){if(q.length<3)continue;const k=nk(full(q));
+    const H=NAMES.list.filter(o=>(o.k.includes(k)||k!==q&&o.k.includes(q))&&inArea(o,A));
+    if(H.length)return H.sort((a,b)=>b.k.startsWith(q)-a.k.startsWith(q)||a.k.length-b.k.length)}
+  return[];
+}
+const nameAddr=o=>squash([o.r.sido,o.r.sgg,/(읍|면)$/.test(o.emd)?o.emd:"",o.r.name,(o.ug?"지하 ":"")+o.no,`(${o.name})`].join(" "));
+async function lookupNames(list){
+  const Q=list.filter(x=>x.r.some(y=>y[1]==="도로명·지번 없음"));if(!Q.length||!SRC["names.txt"])return 0;
+  if(!NAMES)NAMES=await loadNames();
+  const memo=new Map();let hit=0;
+  for(const x of Q){
+    const t=squash(x.addr+" "+x.det);if(!memo.has(t))memo.set(t,findByName(t));
+    let H=memo.get(t);const y=x.r.find(y=>y[1]==="도로명·지번 없음");
+    if(!H.length){y[2]="이름으로도 찾지 못함";continue}
+    const z=H.filter(o=>o.zip===x.zip);if(z.length)H=z;
+    hit++;x.cand=H.slice(0,20).map(o=>[o.zip,nameAddr(o)]);x.std=x.cand.slice(0,3).map(c=>c[1]+" "+c[0]).join(" / ");
+    x.r=x.r.filter(y=>!/도로명·지번 없음|시·도 누락|시·군·구 누락|우편번호 없음|상세주소 없음|건물명만|층·호수 누락|부서 누락/.test(y[1]));
+    x.r.unshift(["확인","이름으로 찾은 주소",H.length===1?"1곳":`${H.length.toLocaleString()}곳${H.length>20?" 중 20곳 표시, 지역을 함께 적으면 좁혀집니다":""}`]);
+    x.v=x.r.some(y=>y[0]==="오류")?"오류":"확인";
+    if(performance.now()-lastYield>120){await new Promise(r=>setTimeout(r));lastYield=performance.now()}
+  }
+  return hit;
+}
 const HAN={"에이":"A","비":"B","씨":"C","시":"C","디":"D","이":"E","에프":"F","지":"G","에이치":"H"};
 function dongId(s){const m=squash(s).replace(/\s/g,"").match(/^(?:주건축물|주)?제?(\d{1,4}|[A-Za-z]|[가나다라마바사아자차카타파하]|에이치|에이|에프|비|씨|디|이|지)(?:동|$)/);if(!m)return"";const t=m[1];return HAN[t]&&t!=="시"&&t!=="이"||/^에/.test(t)?HAN[t]:t==="이"?"E":/^\d/.test(t)?String(+t):t.toUpperCase()}
 function typedDong(t){let m=t.match(/(?<![가-힣\d])제?\s?(\d{1,4}|[A-Za-z]|[가나다라마바사아자차카타파하]|에이|비|씨|디)\s?동(?![가-힣])/);if(m)return dongId(m[1]+"동");m=t.match(/(?<![\d-])(\d{3,4})\s*[-/_ ]\s*\d{3,4}(?!\d)/);return m?String(+m[1]):""}
@@ -465,7 +515,7 @@ function load(){
 }
 let job=0;
 async function run(){
-  const my=++job;
+  const my=++job;$("bar").hidden=true;
   const g=id=>+$(id).value,z=g("c_zip"),a=g("c_addr"),d=g("c_det"),h=g("c_head");
   if(a<0){say("주소 열을 찾지 못했습니다. 열 바꾸기에서 주소 열을 골라 주십시오.");$("mapd").open=true;$("resbox").hidden=true;return}
   res=rows.slice(h).map((r,i)=>{const c=k=>k<0?"":squash(r[k]);
@@ -477,7 +527,7 @@ async function run(){
     const keep=/^(road_code_total|build_(?!mod)|jibun_(?!mod))/,tot=Object.entries(SRC).filter(e=>keep.test(e[0])).reduce((a,e)=>a+e[1].size,0);let got=0;
     const tick=n=>{if(my!==job)throw"stop";got+=n;$("bar").value=got/tot};
     say("건물DB와 대조하는 중입니다. 1분 안팎 걸릴 수 있습니다.");
-    try{if(!ROADS)ROADS=await loadRoads(tick);await crossCheck(L,tick);note=` (건물DB 대조 ${L.filter(x=>x.ok).length.toLocaleString()}건 주소 확인됨, ${Math.round((performance.now()-T0)/1000)}초)`}
+    try{if(!ROADS)ROADS=await loadRoads(tick);await crossCheck(L,tick);const nf=await lookupNames(L);if(my!==job)return;note=` (건물DB 대조 ${L.filter(x=>x.ok).length.toLocaleString()}건 주소 확인됨${nf?`, 이름으로 ${nf.toLocaleString()}건 찾음`:""}, ${Math.round((performance.now()-T0)/1000)}초)`}
     catch(e){if(e==="stop")return;note=" (건물DB 대조는 실패해 형식 검사 결과만 표시합니다: "+(e.message||e)+")"}
     $("bar").hidden=true;if(my!==job)return;
   }
@@ -497,8 +547,9 @@ function draw(){
     const b=document.createElement("span");b.className="b "+x.v;b.textContent=x.v;
     const el=(t,c,...k)=>{const e=document.createElement(t);if(c)e.className=c;e.append(...k);return e};
     const W=x.r.map(y=>el("div","",y[1],...(y[2]?[" ",el("i","",y[2])]:[])));
-    const A=[el("div","",el("span","z",x.zip||"우편번호 없음"),squash(x.addr+" "+x.det))];
-    if(x.std&&x.v!=="정상"){const q=x.std.match(/^(.*) (\d{5})$/);A.push(el("div","ref",...(q?["자료상 ",el("span","z",q[2]),q[1]]:[x.std])))}
+    const A=[el("div","",...(x.cand&&!x.zip?[]:[el("span","z",x.zip||"우편번호 없음")]),squash(x.addr+" "+x.det))];
+    if(x.cand)for(const[z,a]of x.cand){const c=el("button","cp","복사");c.setAttribute("aria-label",a+" 복사");c.onclick=async()=>{let ok=true;try{await navigator.clipboard.writeText(z+"\t"+a)}catch(e){ok=false}c.textContent=ok?"복사했습니다":"복사 안 됨";setTimeout(()=>c.textContent="복사",1500)};A.push(el("div","ref",el("span","z",z),a,c))}
+    else if(x.std&&x.v!=="정상"){const q=x.std.match(/^(.*) (\d{5})$/);A.push(el("div","ref",...(q?["자료상 ",el("span","z",q[2]),q[1]]:[x.std])))}
     const tdm=(c,k)=>{const e=el("td",c,...k);tr.append(e)};
     td(cb);td(String(x.no),"n");td(b,"v");tdm("w",W);tdm("a",A);return tr}));
   $("empty").hidden=S.length>0;
