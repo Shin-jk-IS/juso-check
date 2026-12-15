@@ -424,6 +424,9 @@ async function lookupNames(list){
     const same=H.filter(o=>o.r.k===road);if(same.length)H=same;if(!H.length||H.length>3)continue;
     x.std="혹시: "+H.slice(0,2).map(o=>nameAddr(o)+" "+o.zip).join(" / ");
     if(H.length===1)x.r.forEach(y=>{if(/우편번호/.test(y[1]))y[2]=`자료상 ${H[0].zip}`});
+    // 같은 도로에 그 이름의 건물이 하나뿐이면 어디인지 분명하므로 오류가 아니라 확인
+    if(H.length===1&&same.length)for(const y of x.r)if(/^건물번호 누락$|우편번호/.test(y[1]))y[0]="확인";
+    x.v=x.r.some(y=>y[0]==="오류")?"오류":"확인";
   }
   const memo=new Map();let hit=0;
   for(const x of Q){
