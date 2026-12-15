@@ -139,6 +139,9 @@ const SHOP=/(상가|학원|빌딩|타워|플라자|프라자|스퀘어|쇼핑|�
 const ORG=/(교육청|교육지원청|연수원|교육원|시청|구청|군청|도청|주민센터|행정복지센터|도서관|진흥원|연구원|공단|공사(?!중))/;
 const squash=s=>String(s??"").replace(/[​﻿]/g,"").replace(/\s+/g," ").trim();
 
+const PLACE=/(관리사무소|관리실|경비실|관리동|노인정|경로당|회관|부동산|약국|의원|병원|치과|학원|교습소|공부방|교회|성당|미용실|편의점|카페|식당|마트|은행|센터|어린이집|유치원|도서관|우체국|파출소|지구대|소방서|농협|주유소)/;
+// 괄호 속 법정동·지번과 전화번호는 동·호수 판단에서 뺌
+const cleanTail=t=>t.replace(/\(([^)]*)\)/g,(_,c)=>" ("+c.replace(/[가-힣]+\d*(동|리|가)\s*(산\s*)?\d+(-\d+)?(?!\s*호|\d)(번지)?/g," ")+") ").replace(/0\d{1,2}[-\s.]\d{3,4}[-\s.]\d{4}|01\d{8,9}/g," ");
 function check(zip,addr,det,useZip){
   const R=[],add=(lv,t)=>R.push([lv,t]);
   zip=squash(zip);addr=squash(addr);det=squash(det);
@@ -150,7 +153,7 @@ function check(zip,addr,det,useZip){
   const full=squash(addr+" "+det);
   let m=full.match(ROAD),tail,base=true;
   if(!m)m=full.match(JIBUN);
-  if(m)tail=full.slice(m.index+m[0].length);
+  if(m)tail=cleanTail(full.slice(m.index+m[0].length));
   else{
     base=false;const o=full.match(ROADONLY);
     tail=o?full.slice(o.index+o[0].length):full;
@@ -164,12 +167,12 @@ function check(zip,addr,det,useZip){
   const d=zip.replace(/\D/g,"");
   if(!zip){if(useZip)add("확인","우편번호 없음")}
   else if(/^\d{3}-?\d{3}$/.test(zip))add("오류","옛 6자리 우편번호");
-  else if(/^\d{4}$/.test(zip)&&(!sd||sd[0]==="서울"))add("오류","우편번호 앞자리 0 누락");
+  else if(/^\d{4}$/.test(zip)&&(!sd||sd[0]==="서울"))add("확인","우편번호 앞자리 0 누락");
   else if(!/^\d{5}$/.test(zip))add("오류","우편번호 자릿수 오류");
   else if(sd&&!/^광주시/.test(addr)){const p=+d.slice(0,2);if(p<sd[2]||p>sd[3])add("확인","우편번호와 시·도 불일치")}
   // 상세
   const ho=/(?:^|[^\d])[A-Za-z가-하]?-?\d+\s*호(?!선|점|관|기)/.test(tail);
-  const dong=/(?<![가-힣\d])(제?\s?\d+|[A-Za-z]|[가나다라마바사아자차카타파하])\s?동(?![가-힣])/.test(tail);
+  const dong=!!typedDong(tail)[0];
   const pair=/(?<!\d)(\d{1,4}|[A-Za-z])\s*[-/,_ ]\s*\d{3,4}(?![\d])/.test(tail)||/\d+\s?동\s*[A-Za-z]?-?\d{2,4}(?!\d)/.test(tail);
   const bare=/(?<![\d-])[A-Za-z]?\d{2,4}(?![\d-]|\s*(동|층|학년|반|단지|차))/.test(tail.replace(/\d+\s?동(?![가-힣])/g," "));
   const floor=/(\d+|[Bb]\d|지하|옥)\s*층|지하\s*\d+|[Bb]\d+/.test(tail);
@@ -190,7 +193,7 @@ function check(zip,addr,det,useZip){
     if(!hasHo)add("오류",dong?"공동주택: 호수 누락":"공동주택: 동·호수 누락");
     else if(BIGAPT.test(tail)&&!dong&&!pair)add("확인","아파트: 동 누락");
   }else if(ORG.test(tail)){
-    t="기관";if(!hasHo&&!floor&&!/[가-힣]+(과|팀|실|부|센터장|담당)(?=$|[\s),])/.test(tail))add("확인","기관: 부서 누락");
+    t="기관";
   }else if(/단독|주택|전원|농가/.test(tail))t="주택";
   else if(dong&&!hasHo&&!floor){t="공동주택";add("오류","공동주택: 호수 누락")}
   else if(hasHo||floor)t="동·호수 있음";
@@ -201,8 +204,7 @@ function check(zip,addr,det,useZip){
     else if(base)add("확인",rest?"동·호수·층 없음 (건물명만 있음)":"상세주소 없음 (단독주택이면 정상)");
   }
   if(/사서함/.test(full))add("확인","사서함 주소");
-  if(/01[016789][-\s.]?\d{3,4}[-\s.]?\d{4}/.test(full))add("확인","주소에 연락처 포함");
-  if(/[*?�]{1,}|[ㄱ-ㅎㅏ-ㅣ]/.test(full))add("확인","깨진 글자·특수문자");
+  if(/�|\?\?|[ㄱ-ㅎㅏ-ㅣ]/.test(full))add("확인","깨진 글자·특수문자");
   return{v:R.some(x=>x[0]==="오류")?"오류":R.length?"확인":"정상",r:R,t,ho:hasHo,fl:floor};
 }
 
@@ -417,7 +419,15 @@ async function lookupNames(list){
 }
 const HAN={"에이":"A","비":"B","씨":"C","시":"C","디":"D","이":"E","에프":"F","지":"G","에이치":"H"};
 function dongId(s){const m=squash(s).replace(/\s/g,"").match(/^(?:주건축물|주)?제?(\d{1,4}|[A-Za-z]|[가나다라마바사아자차카타파하]|에이치|에이|에프|비|씨|디|이|지)(?:동|$)/);if(!m)return"";const t=m[1];return HAN[t]&&t!=="시"&&t!=="이"||/^에/.test(t)?HAN[t]:t==="이"?"E":/^\d/.test(t)?String(+t):t.toUpperCase()}
-function typedDong(t){let m=t.match(/(?<![가-힣\d])제?\s?(\d{1,4}|[A-Za-z]|[가나다라마바사아자차카타파하]|에이|비|씨|디)\s?동(?![가-힣])/);if(m)return dongId(m[1]+"동");m=t.match(/(?<![\d-])(\d{3,4})\s*[-/_ ]\s*\d{3,4}(?!\d)/);return m?String(+m[1]):""}
+function typedDong(t){ // [동, 확실함]
+  let m=t.match(/(?<![가-힣\d])제?\s?(\d{1,4}|[A-Za-z]|[가나다라마바사아자차카타파하]|에이|비|씨|디)\s?동(?![가-힣])/)||t.match(/(\d{1,4})\s?동\s*(?:제?\s?[A-Za-z]?-?\d{1,4}\s*호|\d{3,4}(?!\d))/)||t.match(/(?<!\d)(\d{3,4})\s?동(?![가-힣])/);
+  if(m)return[dongId(m[1]+"동"),true];
+  m=t.match(/(?<![\d-])(\d{3,4})\s*[-/_ ]\s*\d{3,4}(?![\d-])/);if(m)return[String(+m[1]),true];
+  m=t.match(/(?<![\d-])(\d{1,2}|(?<![A-Za-z])[A-Za-z])\s*[-/_]\s*\d{3,4}(?![\d-])/);return m?[dongId(m[1]+"동"),false]:["",false]
+}
+const dongNo=d=>/^\d+$/.test(d)?+d:/^[A-Z]$/.test(d)?d.charCodeAt(0)-64:"가나다라마바사아자차카타파하".indexOf(d)+1;
+const sameDong=(a,b)=>{const x=dongNo(a),y=dongNo(b);return a===b||x>0&&(x===y||Math.abs(x-y)===100&&Math.min(x,y)<100)};
+const subseq=(a,b)=>{let i=0;for(const c of b)if(c===a[i])i++;return i===a.length};
 const SCH=/[가-힣]+?(?:초등학교|중학교|고등학교|특수학교|학교)/g;
 const core=s=>s.replace(/\s/g,"").replace(/^(서울|부산|대구|인천|광주|대전|울산|세종|경기|강원|충북|충남|전북|전남|경북|경남|제주)(?=[가-힣]{2,}(초|중|고))/,"").replace(/여자(중|고)/,"여$1").replace(/(초|중|고)등?학교/g,"$1").replace(/(공업|상업|정보|과학|산업|예술|외국어)고/,"$1고");
 function judge(q,B,J,all){
@@ -431,26 +441,22 @@ function judge(q,B,J,all){
     if(!q.C.length){
       const S=(q.S||[]).map(r=>rowsOf([r],L.m,L.s)).filter(z=>z.length);
       if(S.length){x.std="혹시: "+S.slice(0,2).map(z=>line(z[0],name(z))).join(" / ")}
-      add("오류","자료에 없는 도로명",L.raw+(S.length?` → ${[...new Set(S.map(z=>z[0].road))].slice(0,3).join(", ")}?`:""));return fin();
+      drop(/상세주소 없음|건물명만/);add("오류","자료에 없는 도로명",L.raw+(S.length?` → ${[...new Set(S.map(z=>z[0].road))].slice(0,3).join(", ")}?`:""));return fin();
     }
     R=rowsOf(q.C,L.m,L.s);
     if(!R.length){
       const M=q.C.flatMap(r=>B.get(r.c)||[]),u=[...new Set(M.filter(b=>b.m===L.m).map(b=>b.m+(b.s?"-"+b.s:"")))];
       const near=u.length?u:[...new Set(M.map(b=>b.m))].sort((a,b)=>Math.abs(a-L.m)-Math.abs(b-L.m)).slice(0,3).sort((a,b)=>a-b);
-      if(q.score>0||q.C.length===1)add("오류","자료에 없는 건물번호",`${L.raw} ${L.m}${L.s?"-"+L.s:""}${near.length?` (가까운 번호: ${near.slice(0,4).join(", ")})`:""}`);
+      drop(/상세주소 없음|건물명만/);if(q.score>0||q.C.length===1)add("오류","자료에 없는 건물번호",`${L.raw} ${L.m}${L.s?"-"+L.s:""}${near.length?` (가까운 번호: ${near.slice(0,4).join(", ")})`:""}`);
       else add("오류","시·군·구와 도로명이 맞지 않음",L.raw);
       return fin();
     }
     const G=[...new Set(R.map(b=>squash(b.sido+" "+b.sgg)))];
     if(q.score===2)drop(/^시·군·구 누락/);
-    if(!L.g||q.score===0){
-      const had=x.r.some(y=>/시·도 누락|시·군·구 누락/.test(y[1]));drop(/시·도 누락|시·군·구 누락/);
-      if(had||!L.head.trim())add("확인","시·도 또는 시·군·구 누락",`자료상 ${G.slice(0,3).join(", ")}${G.length>3?" 등":""}`);
-      else if(q.score===0)add("확인","시·군·구 불일치",`자료상 ${G.slice(0,3).join(", ")}${G.length>3?" 등":""}`);
-    }
-    if(G.length>1){ // 같은 도로명이 여러 지역에 있으면 우편번호로 좁힘
-      const z=R.filter(b=>b.zip===x.zip);if(z.length)R=z;else return fin();
-    }
+    const zr=R.filter(b=>b.zip===x.zip),had=/시·도 누락|시·군·구 누락/,area=`자료상 ${G.slice(0,3).join(", ")}${G.length>3?" 등":""}`;
+    if(zr.length){R=zr;drop(had)}
+    else if(G.length>1){drop(had);add("확인","시·도 또는 시·군·구 누락",area);return fin()}
+    else{drop(had);if(q.score===0&&L.head.trim())add("확인","시·군·구 불일치",area)}
   }else if(L.kind==="jibun"){
     const k=emdKey(L.emd),ok=(f,h)=>f[5]===L.san&&+f[6]===L.bon&&+f[7]===L.bu&&(f[3]===k||f[4]===k||(h&&emdKey(f[18])===k))&&(!L.g||grp(f[1])===L.g)&&(!L.head.replace(/\S+(읍|면)$/,"").trim()||sggScore(f[2],L.head,L.g)>0);
     R=all.filter(b=>ok(b.f,true));
@@ -471,29 +477,30 @@ function judge(q,B,J,all){
   const sch=[...new Set(R.flatMap(b=>[b.n1,b.n2,b.dong]).join(" ").match(SCH)||[])].filter(s=>!/^(대|초등|중|고등|특수)?학교$/.test(s)),apt=R.some(b=>b.apt);
   if(sch.length&&!apt){
     const lab=`자료상 ${sch.slice(0,2).join(", ")}`,T=(L.tail.match(SCH)||[]).slice();const sh=L.tail.match(SHORT);if(!T.length&&sh&&!NOTSCHOOL.test(sh[1]))T.push(sh[1]);
-    if(x.r.some(y=>y[1]==="학교명 누락")){drop(/^학교명 누락$/);add("확인","학교명 누락",lab)}
-    else if(x.t!=="학교"){const bare=x.r.some(y=>/상세주소 없음|건물명만|층·호수/.test(y[1]));drop(/상세주소 없음|건물명만|층·호수/);if(!T.length&&bare)add("확인","학교명 누락",lab);x.t="학교"}
-    else if(T.length&&!T.some(t=>sch.some(s=>{const a=core(t),b=core(s);return a.endsWith(b)||b.endsWith(a)||a.includes(b)||b.includes(a)})))add("확인","학교명 불일치",`${T[0]} / ${lab}`);
+    drop(/학교명 누락|상세주소 없음|건물명만|층·호수/);x.t="학교";
+    if(T.length&&!T.some(t=>sch.some(s=>{const a=core(t),b=core(s);return a.includes(b)||b.includes(a)||subseq(a,b)||subseq(b,a)})))add("확인","학교명 불일치",`${T[0]} / ${lab}`);
     return fin();
   }
-  if(x.t==="학교"||x.t==="기관"){const y=x.r.find(y=>y[1]==="학교명 누락");
-    if(y&&nm){if(/\d\s*학년|\d+\s*반(?![가-힣])/.test(L.tail))y[2]=`자료상 ${nm}`;else{drop(/^학교명 누락$/);x.t="기관"}}return fin()}
+if(x.r.some(y=>y[1]==="학교명 누락")){drop(/^학교명 누락$/);if(!apt)return fin()}
+  else if(x.t==="학교"||x.t==="기관")return fin();
   // 공동주택
-  const none=/상세주소 없음|건물명만/,tail=L.tail,hasHo=x.ho;
+  const none=/상세주소 없음|건물명만/,tail=cleanTail(L.tail),place=PLACE.test(tail),hasHo=x.ho;
   if(x.t!=="상가·건물"&&apt){
     x.t="공동주택";
-    const D=[...new Set(R.filter(b=>b.apt).map(b=>dongId(b.dong)).filter(Boolean))].sort((a,b)=>a.localeCompare(b,"ko",{numeric:true})),td=typedDong(tail);
+    const D=[...new Set(R.filter(b=>b.apt).map(b=>dongId(b.dong)).filter(Boolean))].sort((a,b)=>a.localeCompare(b,"ko",{numeric:true})),[td,sure]=typedDong(tail);
     const dl=D.length>6?`${D[0]}~${D[D.length-1]}동 중 ${D.length}개 동`:D.map(d=>d+"동").join(", ");
+    if(!hasHo&&place){drop(none);drop(/^공동주택/);return fin()}
     if(!hasHo&&!x.r.some(y=>/^공동주택/.test(y[1]))){drop(none);add(x.fl?"확인":"오류",x.fl?"공동주택: 층만 있고 호수 없음":"공동주택: 동·호수 누락",nm)}
     if(D.length>1&&!td&&hasHo){drop(/아파트: 동 누락/);add("확인","공동주택: 동 누락",`자료상 ${dl}`)}
     else if(D.length<=1)drop(/아파트: 동 누락/);
-    if(td&&D.length&&!D.includes(td)){
-      const num=/^\d/.test(td)&&D.filter(d=>/^\d/.test(d)).length>1;
-      if(D.length>1||/^\d/.test(td)===/^\d/.test(D[0]))add(num?"오류":"확인",num?"자료에 없는 동":"동 표기 확인",`${td}동 / 자료상 ${dl}`);
+    if(td&&D.length>1&&!D.some(d=>sameDong(td,d))){
+      const num=sure&&/^\d/.test(td)&&D.filter(d=>/^\d/.test(d)).length>1;
+      add(num?"오류":"확인",num?"자료에 없는 동":"동 표기 확인",`${td}동 / 자료상 ${dl}`);
     }
-  }else if(x.r.some(y=>none.test(y[1]))){
-    drop(none);
-    if(R.some(b=>b.sub))add("확인","층·호수 누락 가능 (여러 호실 건물)",nm);else add("확인","상세주소 없음 (단독 건물, 주택이면 정상)",nm);
+  }else{
+    const multi=R.some(b=>b.sub),rest=tail.replace(/\([^)]*\)/g," ").replace(/[\s(),.]/g,""),only=!rest||nk(nm).includes(nk(rest))||/(빌딩|타워|플라자|프라자|건물)$/.test(rest);
+    if(!multi||place||!only)drop(/상세주소 없음|건물명만|상가·건물: 층/);
+    else if(x.r.some(y=>none.test(y[1]))){drop(none);add("확인","층·호수 누락 가능 (여러 호실 건물)",nm)}
   }
   fin();
 }
