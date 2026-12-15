@@ -2,66 +2,125 @@
 <html lang="ko">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'self'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'self'; font-src 'self'; form-action 'none'">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>발송 주소 검사기</title>
 <style>
-:root{--ink:#1d2733;--sub:#5b6875;--line:#d9dfe5;--bg:#f4f6f8;--main:#1f5fa8;--err:#b3261e;--errbg:#fdecea;--chk:#8a5200;--chkbg:#fff3dc;--ok:#1c6b40;--okbg:#e5f4ea}
-*{box-sizing:border-box}
-body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.55 "Malgun Gothic","Apple SD Gothic Neo",sans-serif;word-break:keep-all}
-main{max-width:1440px;margin:0 auto;padding:28px 20px 60px}
-h1{font-size:24px;margin:0 0 4px}h2{font-size:16px;margin:0 0 10px}
-p{margin:0 0 10px}.sub{color:var(--sub)}
-section{background:#fff;border:1px solid var(--line);border-radius:8px;padding:18px;margin-top:16px}
-textarea{width:100%;height:150px;padding:10px;border:1px solid #aeb8c2;border-radius:6px;font:13px/1.5 "Malgun Gothic",sans-serif;white-space:pre;resize:vertical}
-button,select{font:inherit;padding:7px 13px;border:1px solid #aeb8c2;border-radius:6px;background:#fff;color:var(--ink);cursor:pointer}
-button:hover{background:#eef2f6}button.main{background:var(--main);border-color:var(--main);color:#fff;font-weight:700}button.main:hover{background:#184d8a}
-:focus-visible{outline:3px solid #8bb8ea;outline-offset:1px}
-.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:10px}
-.map{display:flex;flex-wrap:wrap;gap:14px}.map label{display:grid;gap:3px;font-size:13px;color:var(--sub)}.map select{min-width:170px;max-width:260px}
-.tabs button[aria-pressed=true]{background:var(--ink);color:#fff;border-color:var(--ink)}
-.wrap{overflow:auto;max-height:70vh;margin-top:12px;border:1px solid var(--line);border-radius:6px}
-table{border-collapse:collapse;width:100%;min-width:1150px;font-size:14px}
-th{position:sticky;top:0;background:#e9eef3;text-align:left;white-space:nowrap;z-index:1}
-th,td{padding:8px 10px;border-bottom:1px solid var(--line);vertical-align:top}
-td.n{font-variant-numeric:tabular-nums;white-space:nowrap}td.a{word-break:break-word;min-width:240px}
-tr.done td{color:#8b959f;background:#f7f8f9}
-.b{display:inline-block;padding:1px 9px;border-radius:4px;font-weight:700;font-size:13px;white-space:nowrap}
-.오류{background:var(--errbg);color:var(--err)}.확인{background:var(--chkbg);color:var(--chk)}.정상{background:var(--okbg);color:var(--ok)}
-.msg{min-height:1.5em;font-weight:700;color:var(--main)}
-summary{cursor:pointer;font-weight:700}li{margin:3px 0}[hidden]{display:none!important}
+@font-face{font-family:Pretendard;font-weight:400;font-display:swap;src:url(fonts/Regular.woff2) format("woff2")}
+@font-face{font-family:Pretendard;font-weight:600;font-display:swap;src:url(fonts/SemiBold.woff2) format("woff2")}
+@font-face{font-family:Pretendard;font-weight:700;font-display:swap;src:url(fonts/Bold.woff2) format("woff2")}
+:root{--sign:#0b4ea2;--sign-d:#083c7e;--tint:#e6eef8;--ground:#eff3f7;--ink:#15202d;--sub:#56657a;--line:#d6dee8;--err:#bf2419;--errbg:#fdebe9;--chk:#875000;--chkbg:#fff1d6;--ok:#17693f;--okbg:#e2f4ea}
+*{box-sizing:border-box}[hidden]{display:none!important}
+body{margin:0;background:var(--ground);color:var(--ink);font:15px/1.55 Pretendard,"Malgun Gothic","Apple SD Gothic Neo",sans-serif;word-break:keep-all}
+main{max-width:860px;margin:0 auto;padding:36px 24px 72px;display:grid;gap:20px;align-items:start}
+p{margin:0}h2{font-size:17px;font-weight:700;margin:0}
+.sub{color:var(--sub)}
+
+/* 도로명판 */
+.sign{justify-self:start;background:var(--sign);padding:5px 34px 5px 5px;border-radius:10px 4px 4px 10px;clip-path:polygon(0 0,calc(100% - 28px) 0,100% 50%,calc(100% - 28px) 100%,0 100%)}
+.sign>div{border:2px solid #fff;border-radius:7px;padding:9px 22px 10px 18px;color:#fff}
+h1{font-size:28px;line-height:1.2;font-weight:700;letter-spacing:-.02em;margin:0}
+#ver{font-size:13px;line-height:1.4;color:#fff;margin-top:3px}#ver:empty{display:none}
+
+.in{background:#fff;border-radius:14px;padding:22px;display:grid;gap:14px}
+textarea{width:100%;height:240px;padding:14px;border:1px solid #b9c5d3;border-radius:8px;background:#fbfcfe;color:var(--ink);font:14px/1.65 Pretendard,"Malgun Gothic",sans-serif;font-variant-numeric:tabular-nums;white-space:pre;resize:vertical}
+textarea::placeholder{color:#64748a;white-space:pre-wrap}
+button,select{font:inherit;color:var(--ink)}
+button{cursor:pointer;border:0;background:none;border-radius:8px;padding:9px 14px;font-weight:600}
+button:hover{background:var(--tint)}
+:focus-visible{outline:3px solid #7fb0ec;outline-offset:2px}
+textarea:focus-visible{outline-offset:0}
+.main{background:var(--sign);color:#fff;font-weight:700;padding:11px 26px}.main:hover{background:var(--sign-d)}
+.acts{display:flex;flex-wrap:wrap;gap:6px;align-items:center}.acts #sample{margin-left:auto}
+.acts button:not(.main){color:var(--sub)}.acts button:not(.main):hover{color:var(--ink)}
+#dbrow{display:flex;flex-wrap:wrap;gap:8px;align-items:center;font-size:14px}
+progress{appearance:none;width:100%;height:6px;border:0;border-radius:3px;overflow:hidden;background:var(--tint)}
+progress::-webkit-progress-bar{background:var(--tint)}progress::-webkit-progress-value{background:var(--sign)}progress::-moz-progress-bar{background:var(--sign)}
+.msg{font-size:14px;color:var(--sub)}.msg:empty{display:none}
+#mapbox{border-top:1px solid var(--line);padding-top:12px;font-size:14px}
+summary{cursor:pointer;font-weight:600;color:var(--sub);border-radius:4px;width:max-content}
+.map{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px;margin-top:12px}
+.map label{display:grid;gap:4px;font-size:13px;color:var(--sub)}
+select{padding:8px 10px;border:1px solid #b9c5d3;border-radius:8px;background:#fff;max-width:100%;min-width:0}
+
+/* 결과 */
+#resbox{background:#fff;border-radius:14px;min-width:0;overflow:hidden}
+.tabs{display:flex;border-bottom:1px solid var(--line);padding:0 12px;overflow-x:auto}
+.tabs button{border-radius:0;padding:16px 16px 13px;border-bottom:3px solid transparent;display:flex;gap:7px;align-items:baseline;white-space:nowrap;color:var(--sub)}
+.tabs button:hover{background:none;color:var(--ink)}.tabs button:focus-visible{outline-offset:-4px}
+.tabs b{font-size:20px;line-height:1;font-variant-numeric:tabular-nums}
+.tabs button[aria-pressed=true]{border-color:var(--sign);color:var(--ink)}
+.tabs .오류 b{color:var(--err)}.tabs .확인 b{color:var(--chk)}.tabs .정상 b{color:var(--ok)}.tabs .오류,.tabs .확인,.tabs .정상{background:none}
+.tools{display:flex;flex-wrap:wrap;gap:6px;align-items:center;padding:12px 16px}
+.tools select{margin-right:auto;width:260px}.tools button{color:var(--sign)}
+.wrap{overflow:auto;max-height:calc(100vh - 190px);min-height:200px}
+table{border-collapse:collapse;width:100%;min-width:680px}
+th{position:sticky;top:0;z-index:1;background:#f6f8fb;color:var(--sub);font-size:13px;font-weight:600;text-align:left;white-space:nowrap;padding:8px 12px;box-shadow:inset 0 -1px var(--line)}
+td{padding:13px 12px;border-bottom:1px solid #e6ebf1;vertical-align:top}
+th:first-child,td:first-child{padding-left:20px;width:52px}
+td.n{color:var(--sub);font-variant-numeric:tabular-nums;width:56px}
+td.v{width:68px}td.w{width:36%;font-weight:600}td.w div+div{margin-top:3px}td.w i{font-style:normal;font-weight:400;color:var(--sub)}
+td.a{overflow-wrap:anywhere}.ref{margin-top:5px;font-size:14px;color:var(--sign)}
+.z{font-variant-numeric:tabular-nums;color:var(--sub);margin-right:8px}.ref .z{color:inherit}
+.b{display:inline-block;padding:2px 9px;border-radius:5px;font-weight:700;font-size:13px;white-space:nowrap}
+.b.오류{background:var(--errbg);color:var(--err)}.b.확인{background:var(--chkbg);color:var(--chk)}.b.정상{background:var(--okbg);color:var(--ok)}
+input[type=checkbox]{width:17px;height:17px;margin:3px 0 0;accent-color:var(--sign);cursor:pointer}
+tr.done td:not(:first-child){opacity:.45}
+#empty{padding:44px 20px;text-align:center}
+@media(min-width:1080px){
+  main.has{max-width:1560px;grid-template-columns:370px minmax(0,1fr)}
+  main.has .sign{grid-column:1/-1}
+  main.has .in{position:sticky;top:20px}
+}
+@media(max-width:600px){main{padding:20px 14px 48px}h1{font-size:23px}.in{padding:16px}.acts #sample{margin-left:0}.tools select{width:100%}}
+/* === 테마 === */
+/* 다크: 넓은 작업 화면 */
+:root{--sign:#5aa9ff;--sign-d:#86c0ff;--tint:#22324a;--ground:#131c2a;--ink:#e9eff8;--sub:#9db0c9;--line:#2c3d56;--err:#ff8f86;--errbg:#4a2329;--chk:#ffc66b;--chkbg:#463516;--ok:#74d9a0;--okbg:#17402c;color-scheme:dark}
+.sign{clip-path:none;background:none;padding:0}.sign>div{border:0;padding:0;display:flex;gap:16px;align-items:baseline;color:var(--ink)}h1{font-size:24px}#ver{color:var(--sub);font-size:14px}
+@media(min-width:1080px){main.has{max-width:none!important;grid-template-columns:minmax(0,1fr) 340px!important;padding:24px 28px}
+main.has .in{grid-column:2;grid-row:2}main.has #resbox{grid-column:1;grid-row:2}}
+.in,#resbox{background:#1b2738;border-radius:10px}textarea,select{background:#131c2a;border-color:#3b4f6d}textarea::placeholder{color:var(--sub)}
+.main{color:#0d1726}th{background:#223047}td{border-color:#27374f}
+
+main.has .acts #sample{margin:0}
+main.has .acts{display:grid;grid-template-columns:1fr 1fr}main.has .acts .main{grid-column:1/-1}main.has .acts button:not(.main){margin:0;background:var(--tint)}
+input[type=checkbox]{appearance:none;border:1.5px solid var(--sub);border-radius:4px;background:transparent;display:grid;place-items:center}
+input[type=checkbox]:checked{background:var(--sign);border-color:var(--sign)}input[type=checkbox]:checked::after{content:"";width:5px;height:9px;border:solid var(--field);border-width:0 2px 2px 0;transform:translateY(-1px) rotate(45deg)}
+:root{--ground:#f3f5f7;--panel:#ffffff;--field:#ffffff;--head:#f7f8fa;--tint:#eff2f5;--line:#e6e9ed;--edge:#bcc4ce;--ink:#1c232c;--sub:#5a6472;--sign:#1f62b5;--sign-d:#174c8e;--onbtn:#ffffff;--err:#b8231a;--errbg:#fde7e4;--chk:#805000;--chkbg:#fff0cf;--ok:#176a41;--okbg:#e0f4e8}
+.in,#resbox{background:var(--panel)}textarea,select{background:var(--field);border-color:var(--edge)}.main{color:var(--onbtn)}th{background:var(--head)}td{border-color:var(--line)}
+:root{color-scheme:light}
+h1{font-size:26px}
+.in,#resbox{box-shadow:0 0 0 1px var(--line);border-radius:12px}
+td{padding-top:15px;padding-bottom:15px}td.a{font-size:16px}.ref{font-size:15px;margin-top:4px}
+tbody tr:hover td{background:#f8fafc}tbody tr:last-child td{border-bottom:0}
+.hd{display:flex;justify-content:space-between;align-items:center;gap:8px}#pick{color:var(--sign);padding:6px 10px;margin:-6px -10px -6px 0;white-space:nowrap}
+.in.drag{outline:3px dashed var(--sign);outline-offset:-3px}
 </style>
 </head>
-<body><main>
-<h1>발송 주소 검사기</h1>
-<p id="ver" class="sub"></p>
+<body><main id="app">
+<header class="sign"><div><h1>발송 주소 검사기</h1><p id="ver"></p></div></header>
 
-<section>
-<h2>우편번호·주소 붙여넣기</h2>
-<textarea id="in" aria-label="주소 목록 붙여넣기" spellcheck="false" placeholder="엑셀에서 우편번호 열과 주소 열을 복사해 붙여넣으세요"></textarea>
-<div class="row" style="margin-top:14px" id="dbrow"><label for="dbf"><b>건물DB 파일</b></label><input type="file" id="dbf" accept=".zip,.txt" multiple><span id="dbs" class="sub"></span></div>
-<div class="row"><button class="main" id="run">검사하기</button><button id="sample">예시로 해보기</button><button id="clear">모두 지우기</button></div>
-<progress id="bar" max="1" value="0" hidden style="width:100%;margin-top:10px"></progress><div id="msg" class="msg" role="status"></div>
-</section>
-
-<section id="mapbox" hidden><details id="mapd"><summary>열 바꾸기</summary>
-<div class="map" style="margin-top:12px">
+<div class="in">
+<div class="hd"><h2><label for="in">우편번호와 주소</label></h2><button id="pick">엑셀 파일 열기</button><input type="file" id="xf" accept=".xlsx,.xlsm,.csv,.txt,.xls" hidden></div>
+<textarea id="in" spellcheck="false" placeholder="엑셀에서 우편번호 열과 주소 열을 복사해 붙여넣거나, 엑셀 파일을 여기에 끌어다 놓으세요"></textarea>
+<div id="dbrow"><label for="dbf"><b>건물DB 파일</b></label><input type="file" id="dbf" accept=".zip,.txt" multiple><span id="dbs" class="sub"></span></div>
+<div class="acts"><button class="main" id="run">검사하기</button><button id="sample">예시로 해보기</button><button id="clear">모두 지우기</button></div>
+<progress id="bar" max="1" value="0" aria-label="검사 진행" hidden></progress><div id="msg" class="msg" role="status"></div>
+<div id="mapbox" hidden><details id="mapd"><summary>열 바꾸기</summary>
+<div class="map">
 <label>우편번호<select id="c_zip"></select></label>
 <label>주소<select id="c_addr"></select></label>
 <label>상세주소<select id="c_det"></select></label>
 <label>첫 줄<select id="c_head"><option value="1">제목 줄</option><option value="0">데이터</option></select></label>
-</div></details></section>
+</div></details></div>
+</div>
 
-<section id="resbox" hidden>
-<h2>결과</h2>
-<div class="row tabs" id="tabs"></div>
-<div class="row"><label>사유 <select id="why"></select></label>
-<button id="copyBad">오류·확인 건만 복사</button><button id="copyAll">전체 판정 복사</button></div>
-<div class="wrap"><table><thead><tr><th>봤음</th><th>행</th><th>판정</th><th>사유</th><th>유형</th><th>우편번호</th><th>주소</th><th>자료상 주소</th></tr></thead><tbody id="tb"></tbody></table></div>
-<p id="empty" class="sub" hidden style="margin-top:12px">해당하는 주소가 없습니다.</p>
+<section id="resbox" aria-label="검사 결과" hidden>
+<div class="tabs" id="tabs"></div>
+<div class="tools"><select id="why" aria-label="사유로 거르기"></select><button id="copyBad">오류·확인 건만 복사</button><button id="copyAll">전체 판정 복사</button></div>
+<div class="wrap"><table><thead><tr><th>봤음</th><th>행</th><th>판정</th><th>사유</th><th>입력한 주소와 자료상 주소</th></tr></thead><tbody id="tb"></tbody></table></div>
+<p id="empty" class="sub" hidden>여기에 해당하는 주소가 없습니다.</p>
 </section>
-
-
 </main>
 <script>
 "use strict";
@@ -191,10 +250,7 @@ const nrm=s=>s.replace(/[\s.·,()]/g,"");
 const KR=new TextDecoder("euc-kr");
 let SRC=null,ROADS=null,SRCNAME="";
 
-async function openSources(files){
-  const S={};
-  for(const f of files){
-    if(/\.txt$/i.test(f.name)){S[f.name.toLowerCase()]={size:f.size,stream:()=>f.stream()};continue}
+async function zipInto(f,S){
     const tail=new DataView(await f.slice(Math.max(0,f.size-66000)).arrayBuffer());
     let e=tail.byteLength-22;while(e>=0&&tail.getUint32(e,true)!==0x06054b50)e--;
     if(e<0)throw Error("압축 파일을 읽지 못했습니다. 내려받은 zip 파일이 맞는지 확인해 주십시오.");
@@ -207,6 +263,12 @@ async function openSources(files){
         const b=f.slice(s,s+c).stream();return meth===0?b:b.pipeThrough(new DecompressionStream("deflate-raw"))}};
       p+=46+nl+xl+kl;
     }
+}
+async function openSources(files){
+  const S={};
+  for(const f of files){
+    if(/\.txt$/i.test(f.name)){S[f.name.toLowerCase()]={size:f.size,stream:()=>f.stream()};continue}
+    await zipInto(f,S);
   }
   if(!S["road_code_total.txt"]||!Object.keys(S).some(k=>/^build_(?!mod)/.test(k)))throw Error("건물DB 전체분 파일이 아닙니다. 이름이 '건물DB_전체분'인 파일을 골라 주십시오.");
   return S;
@@ -388,6 +450,7 @@ function judge(q,B,J,all){
 
 let rows=[],res=[],tab="대상",done=new Set();
 const why=x=>x.r.map(y=>y[1]+(y[2]?": "+y[2]:"")).join(" / ");
+new MutationObserver(()=>$("app").classList.toggle("has",!$("resbox").hidden)).observe($("resbox"),{attributes:true,attributeFilter:["hidden"]});
 const say=t=>{$("msg").textContent=t};
 function load(){
   const s=$("in").value;done.clear();
@@ -407,7 +470,7 @@ async function run(){
   if(a<0){say("주소 열을 찾지 못했습니다. 열 바꾸기에서 주소 열을 골라 주십시오.");$("mapd").open=true;$("resbox").hidden=true;return}
   res=rows.slice(h).map((r,i)=>{const c=k=>k<0?"":squash(r[k]);
     if(r.every(x=>!x.trim()))return{blank:true};
-    return{no:i+1+h,zip:c(z),addr:c(a),det:d===a?"":c(d),...check(c(z),c(a),d===a?"":c(d),z>=0)}});
+    return{no:i+1+h+OFF,zip:c(z),addr:c(a),det:d===a?"":c(d),...check(c(z),c(a),d===a?"":c(d),z>=0)}});
   const L=res.filter(x=>!x.blank);let note=SRC?"":" (건물DB 파일 없이 형식만 검사함)";
   if(SRC){
     $("resbox").hidden=true;$("bar").hidden=false;const T0=performance.now();
@@ -421,34 +484,95 @@ async function run(){
   const k=v=>L.filter(x=>x.v===v).length;
   say(`${L.length.toLocaleString()}건 검사 완료: 오류 ${k("오류")}건, 확인 ${k("확인")}건, 정상 ${k("정상")}건${note}`);
   const W={};L.forEach(x=>x.r.forEach(y=>W[y[1]]=(W[y[1]]||0)+1));
-  $("why").replaceChildren(new Option("전체",""),...Object.entries(W).sort((p,q)=>q[1]-p[1]).map(([t,c])=>new Option(`${t} (${c})`,t)));
+  $("why").replaceChildren(new Option("모든 사유",""),...Object.entries(W).sort((p,q)=>q[1]-p[1]).map(([t,c])=>new Option(`${t} (${c})`,t)));
   $("resbox").hidden=false;draw();
 }
 function draw(){
   const L=res.filter(x=>!x.blank),T={"대상":x=>x.v!=="정상","오류":x=>x.v==="오류","확인":x=>x.v==="확인","정상":x=>x.v==="정상","전체":()=>true};
-  $("tabs").replaceChildren(...Object.keys(T).map(t=>{const b=document.createElement("button");b.textContent=`${t==="대상"?"오류+확인":t} ${L.filter(T[t]).length}`;b.setAttribute("aria-pressed",t===tab);b.onclick=()=>{tab=t;if(t==="정상")$("why").value="";draw()};return b}));
+  $("tabs").replaceChildren(...Object.keys(T).map(t=>{const b=document.createElement("button");b.className=t;{const n=document.createElement("b");n.textContent=L.filter(T[t]).length.toLocaleString();b.append(t==="대상"?"살펴볼 것":t,n)}b.setAttribute("aria-pressed",t===tab);b.onclick=()=>{tab=t;if(t==="정상")$("why").value="";draw()};return b}));
   const w=$("why").value,S=L.filter(T[tab]).filter(x=>!w||x.r.some(y=>y[1]===w));
   $("tb").replaceChildren(...S.map(x=>{const tr=document.createElement("tr");if(done.has(x.no))tr.className="done";
     const td=(v,c)=>{const e=document.createElement("td");if(c)e.className=c;e.append(v);tr.append(e)};
     const cb=document.createElement("input");cb.type="checkbox";cb.checked=done.has(x.no);cb.setAttribute("aria-label",x.no+"행 봤음");cb.onchange=()=>{cb.checked?done.add(x.no):done.delete(x.no);tr.className=cb.checked?"done":""};
     const b=document.createElement("span");b.className="b "+x.v;b.textContent=x.v;
-    td(cb);td(String(x.no),"n");td(b);td(why(x));td(x.t);td(x.zip,"n");td(squash(x.addr+" "+x.det),"a");td(x.std||"","a");return tr}));
+    const el=(t,c,...k)=>{const e=document.createElement(t);if(c)e.className=c;e.append(...k);return e};
+    const W=x.r.map(y=>el("div","",y[1],...(y[2]?[" ",el("i","",y[2])]:[])));
+    const A=[el("div","",el("span","z",x.zip||"우편번호 없음"),squash(x.addr+" "+x.det))];
+    if(x.std&&x.v!=="정상"){const q=x.std.match(/^(.*) (\d{5})$/);A.push(el("div","ref",...(q?["자료상 ",el("span","z",q[2]),q[1]]:[x.std])))}
+    const tdm=(c,k)=>{const e=el("td",c,...k);tr.append(e)};
+    td(cb);td(String(x.no),"n");td(b,"v");tdm("w",W);tdm("a",A);return tr}));
   $("empty").hidden=S.length>0;
 }
-async function copy(t,m){
+async function copy(t,m,id){
   let ok=false;try{await navigator.clipboard.writeText(t);ok=true}catch(e){const a=document.createElement("textarea");a.value=t;document.body.append(a);a.select();ok=document.execCommand("copy");a.remove()}
+  const b=$(id);if(ok&&!b.dataset.t){b.dataset.t=b.textContent;b.textContent="복사했습니다";setTimeout(()=>{b.textContent=b.dataset.t;delete b.dataset.t},1800)}
   say(ok?m:"복사하지 못했습니다. 표를 직접 선택해 복사해 주십시오.");
 }
+// ───────── 엑셀·CSV 파일 열기 (브라우저 안에서만 읽음) ─────────
+let OFF=0;
+const cellText=v=>String(v).replace(/[\t\r\n]+/g," ").replace(/^"+/,"").trim();
+async function readXlsx(f){
+  const Z={};await zipInto(f,Z);
+  const xml=async n=>Z[n]?new DOMParser().parseFromString(await new Response(await Z[n].stream()).text(),"text/xml"):null;
+  const all=(d,t)=>d?[...d.getElementsByTagNameNS("*",t)]:[];
+  const wb=await xml("workbook.xml"),rel=await xml("workbook.xml.rels");if(!wb)throw Error("x");
+  const SS=all(await xml("sharedstrings.xml"),"si").map(si=>all(si,"t").filter(t=>t.parentNode.localName!=="rPh").map(t=>t.textContent).join(""));
+  const st=await xml("styles.xml"),FM={};all(st,"numFmt").forEach(n=>FM[n.getAttribute("numFmtId")]=n.getAttribute("formatCode"));
+  const XF=all(all(st,"cellXfs")[0],"xf").map(x=>{const m=(FM[x.getAttribute("numFmtId")]||"").replace(/\[[^\]]*\]|"[^"]*"/g,"").match(/^(0{2,})(;|$)/);return m?m[1].length:0});
+  const R={};all(rel,"Relationship").forEach(x=>R[x.getAttribute("Id")]=x.getAttribute("Target").split("/").pop().toLowerCase());
+  let first=null;
+  for(const sh of all(wb,"sheet")){
+    if(/hidden/i.test(sh.getAttribute("state")||""))continue;
+    const id=[...sh.attributes].find(a=>a.localName==="id"&&a.name!=="id"),d=await xml(R[id&&id.value]);if(!d)continue;
+    const T=[];let rn=0;
+    for(const row of all(d,"row")){
+      rn=+row.getAttribute("r")||rn+1;const L=[];let cn=-1;
+      for(const c of row.children){if(c.localName!=="c")continue;
+        const ref=(c.getAttribute("r")||"").match(/^[A-Z]+/);cn=ref?[...ref[0]].reduce((a,q)=>a*26+q.charCodeAt(0)-64,0)-1:cn+1;
+        const t=c.getAttribute("t"),v=all(c,"v")[0];let x=t==="inlineStr"?all(c,"t").map(q=>q.textContent).join(""):v?v.textContent:"";
+        if(t==="s")x=SS[+x]||"";else if(!t||t==="n"){const w=XF[+c.getAttribute("s")]||0;if(w&&/^\d+$/.test(x))x=x.padStart(w,"0")}
+        L[cn]=cellText(x)}
+      T[rn-1]=Array.from(L,x=>x||"");
+    }
+    const A=Array.from(T,x=>x||[]);if(!A.some(x=>x.some(Boolean)))continue;
+    if(headerAt(A)>=0)return A;first=first||A;
+  }
+  if(!first)throw Error("x");return first;
+}
+const headerAt=A=>A.slice(0,20).findIndex(r=>r.some(x=>x.length<20&&/(주소|배송지)/.test(x)&&!ROAD.test(x)&&!/메일/.test(x))&&r.filter(Boolean).length>1);
+async function openFile(f){
+  if(!f)return;job++;$("bar").hidden=true;say("파일을 여는 중입니다.");
+  let A;
+  try{
+    if(/\.(csv|txt|tsv)$/i.test(f.name)){
+      const b=await f.arrayBuffer();let t;try{t=new TextDecoder("utf-8",{fatal:true}).decode(b)}catch(e){t=KR.decode(b)}
+      t=t.replace(/^\ufeff/,"");
+      if(t.split("\n",1)[0].includes("\t"))A=parse(t);
+      else{A=[];let row=[],c="",q=false;t=t.replace(/\r\n?/g,"\n");
+        for(let i=0;i<t.length;i++){const h=t[i];if(q){if(h==='"'){if(t[i+1]==='"'){c+=h;i++}else q=false}else c+=h}else if(h==='"'&&!c)q=true;else if(h===","){row.push(c);c=""}else if(h==="\n"){row.push(c);A.push(row);row=[];c=""}else c+=h}
+        if(c||row.length){row.push(c);A.push(row)}}
+      A=A.map(r=>r.map(cellText));
+    }else if(/\.xls$/i.test(f.name)){say("예전 형식(.xls)은 열 수 없습니다. 엑셀에서 .xlsx로 저장하거나 주소를 복사해 붙여넣어 주십시오.");return}
+    else A=await readXlsx(f);
+  }catch(e){say("파일을 읽지 못했습니다. 암호나 문서 보안이 걸린 파일일 수 있습니다. 엑셀에서 열어 주소를 복사해 붙여넣어 주십시오.");return}
+  const h=Math.max(0,headerAt(A));
+  $("in").value=A.slice(h).map(r=>r.join("\t")).join("\n");OFF=h;await ready;load();
+}
+$("pick").onclick=()=>$("xf").click();
+$("xf").onchange=()=>{const f=$("xf").files[0];$("xf").value="";openFile(f)};
+$("in").addEventListener("input",()=>{OFF=0});
+for(const e of["dragover","drop"])addEventListener(e,v=>{if(![...v.dataTransfer.types].includes("Files"))return;v.preventDefault();document.querySelector(".in").classList.toggle("drag",e==="dragover");if(e==="drop")openFile(v.dataTransfer.files[0])});
+addEventListener("dragleave",v=>{if(!v.relatedTarget)document.querySelector(".in").classList.remove("drag")});
 const ready=openSite();
 $("run").onclick=async()=>{await ready;load()};
 for(const i of["c_zip","c_addr","c_det","c_head"])$(i).onchange=()=>{done.clear();run()};
 $("why").onchange=()=>{if(tab==="정상")tab="대상";draw()};
 $("dbf").onchange=async()=>{const F=[...$("dbf").files];SRC=ROADS=null;job++;$("bar").hidden=true;if(!F.length){$("dbs").textContent="";return}
   try{SRC=await openSources(F);const m=F[0].name.match(/(20\d\d)(\d\d)/);$("dbs").textContent=(m?`${m[1]}년 ${+m[2]}월 자료 `:"")+"준비됨"; if(res.length)run()}catch(e){$("dbs").textContent="";$("dbf").value="";say(e.message)}};
-$("clear").onclick=()=>{job++;$("bar").hidden=true;$("in").value="";rows=[];res=[];done.clear();$("tb").replaceChildren();$("mapbox").hidden=$("resbox").hidden=true;say("모두 지웠습니다.")};
-$("copyBad").onclick=()=>{const S=res.filter(x=>!x.blank&&x.v!=="정상");copy(["행\t판정\t사유\t우편번호\t주소\t상세주소\t자료상 주소",...S.map(x=>[x.no,x.v,why(x),x.zip,x.addr,x.det,x.std||""].join("\t"))].join("\n"),`${S.length}건을 복사했습니다. 엑셀에 붙여넣어 주십시오.`)};
-$("copyAll").onclick=()=>{const h=$("c_head").value==="1";copy([...(h?["주소판정\t주소사유\t자료상 주소"]:[]),...res.map(x=>x.blank?"\t\t":x.v+"\t"+why(x)+"\t"+(x.std||""))].join("\n"),`전체 판정을 복사했습니다. 엑셀에서 ${h?"제목 줄":"첫 데이터 줄"}의 빈 칸을 선택하고 붙여넣어 주십시오.`)};
-$("sample").onclick=()=>{$("in").value=`우편번호	주소
+$("clear").onclick=()=>{OFF=0;job++;$("bar").hidden=true;$("in").value="";rows=[];res=[];done.clear();$("tb").replaceChildren();$("mapbox").hidden=$("resbox").hidden=true;say("모두 지웠습니다.")};
+$("copyBad").onclick=()=>{const S=res.filter(x=>!x.blank&&x.v!=="정상");copy(["행\t판정\t사유\t우편번호\t주소\t상세주소\t자료상 주소",...S.map(x=>[x.no,x.v,why(x),x.zip,x.addr,x.det,x.std||""].join("\t"))].join("\n"),`${S.length}건을 복사했습니다. 엑셀에 붙여넣어 주십시오.`,"copyBad")};
+$("copyAll").onclick=()=>{const h=$("c_head").value==="1";copy([...(h?["주소판정\t주소사유\t자료상 주소"]:[]),...res.map(x=>x.blank?"\t\t":x.v+"\t"+why(x)+"\t"+(x.std||""))].join("\n"),`전체 판정을 복사했습니다. 엑셀에서 ${h?"제목 줄":"첫 데이터 줄"}의 빈 칸을 선택하고 붙여넣어 주십시오.`,"copyAll")};
+$("sample").onclick=()=>{OFF=0;$("in").value=`우편번호	주소
 30146	세종특별자치시 시청대로 468 반곡초등학교
 05501	서울특별시 송파구 올림픽로 99 잠실엘스 101동 1203호
 04524	서울특별시 중구 세종대로 110 총무과
