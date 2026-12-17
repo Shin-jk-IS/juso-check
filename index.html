@@ -239,7 +239,7 @@ function detect(rows){
     M.name=h.findIndex(x=>/이름|성명|수령|수취|받는|수강생|회원명/.test(x)&&!/주소|전화|연락|휴대|핸드폰|우편|번호/.test(x));
   }
   if(M.addr<0){let best=0.3;for(let i=0;i<n;i++){const s=rate(i,v=>ROAD.test(v)||JIBUN.test(v)||SIDO.some(q=>q[1].test(v)&&v.length>6));if(s>best){best=s;M.addr=i}}}
-  if(M.zip<0&&!head)for(let i=0;i<n;i++)if(i!==M.addr&&rate(i,v=>/^\d{4,5}$|^\d{3}-\d{3}$/.test(v))>.7){M.zip=i;break}
+  if(M.zip<0&&!head)for(let i=0;i<n;i++)if(i!==M.addr&&rate(i,v=>/^\d{4,6}$|^\d{3}-\d{3}$/.test(v))>.7){M.zip=i;break}
   if(!head&&M.addr>=0&&M.addr+1<n&&M.addr+1!==M.zip){const i=M.addr+1;
     if(rate(i,v=>/^0\d{1,2}-?\d{3,4}-?\d{4}$/.test(v))<.3&&rate(i,v=>/\d\s*(동|호|층|학년|반)|학교|\d-\d/.test(v))>.3)M.det=i}
   if(M.name<0&&!head)for(let i=0;i<n;i++)if(i!==M.addr&&i!==M.det&&rate(i,v=>/^[가-힣]{2,4}$/.test(v))>.7){M.name=i;break}
@@ -499,7 +499,7 @@ function judge(q,B,J,all){
   if(Z.length){
     if(Z.includes(x.zip)||Z.includes(x.zip.padStart(5,"0"))&&/^\d{4}$/.test(x.zip)){drop(/우편번호와 시·도 불일치/)}
     else if(/^\d{5}$/.test(x.zip)){drop(/우편번호와 시·도 불일치/);add("확인","우편번호 불일치",zm)}
-    x.r.forEach(y=>{if(/우편번호 (없음|앞자리|자릿수)|6자리/.test(y[1]))y[2]=zm});
+    x.r.forEach(y=>{if(/우편번호 (없음|앞자리|자릿수)|6자리/.test(y[1])){y[2]=zm;if(/6자리/.test(y[1]))y[0]="확인"}});
   }
   // 학교
   const sch=[...new Set(R.flatMap(b=>[b.n1,b.n2,b.dong]).join(" ").match(SCH)||[])].filter(s=>!/^(대|초등|중|고등|특수)?학교$/.test(s)),apt=R.some(b=>b.apt);
